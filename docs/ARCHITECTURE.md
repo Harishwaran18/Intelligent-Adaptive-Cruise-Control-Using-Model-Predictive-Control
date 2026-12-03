@@ -110,3 +110,26 @@ the diagram stays readable.
 
 The model is regenerated rather than committed as a binary `.slx`, which keeps
 the architecture reviewable in a diff.
+
+The model logs seven columns to `acc_log`:
+
+| Column | Signal |
+|---|---|
+| 1 | ego speed |
+| 2 | true gap |
+| 3 | acceleration command |
+| 4 | supervisor mode |
+| 5 | TTC |
+| 6 | gap estimate |
+| 7 | relative-speed estimate |
+
+`build/run_simulink_validation.m` compares columns 1-3 against the same
+scenario run through `acc_simulate`.
+
+Because the diagram is written by hand and Simulink cannot run in CI, the
+wiring is checked statically by `scripts/check_model_spec.py`, which runs as a
+CI step. It verifies that every wire names a declared block, that every
+declared Mux, Demux, Sum and logic port is wired, and that no signal dangles.
+That check was added after the diagram was found to have drifted: `Visible` had
+two inputs and one wire, `InRange` fed nothing, and four Demux outputs had no
+consumer, none of which Simulink would accept.

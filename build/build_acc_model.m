@@ -144,16 +144,29 @@ add_block('simulink/Signal Routing/Demux', [mdl '/EgoDemux'], ...
 
 % ---- logging
 add_block('simulink/Signal Routing/Mux', [mdl '/LogMux'], ...
-          'Inputs', '5', 'Position', [960 60 965 300]);
+          'Inputs', '7', 'Position', [960 60 965 340]);
 add_block('simulink/Sinks/To Workspace', [mdl '/Log'], ...
           'VariableName', 'acc_log', 'SaveFormat', 'Structure With Time', ...
           'SampleTime', num2str(p.Ts), 'Position', [1000 150 1060 200]);
+
+% Ports that exist but have no consumer. Simulink refuses to compile a model
+% with a dangling output, so every unused port is terminated explicitly:
+% the true lead acceleration (the estimator derives its own), the estimated
+% lead acceleration, and the noisy ego acceleration (the controller uses the
+% plant acceleration).
+add_block('simulink/Sinks/Terminator', [mdl '/LeadAccelTerm'], ...
+          'Position', [220 300 240 320]);
+add_block('simulink/Sinks/Terminator', [mdl '/EgoAMeasTerm'], ...
+          'Position', [940 170 960 190]);
+add_block('simulink/Sinks/Terminator', [mdl '/LeadAccelEstTerm'], ...
+          'Position', [740 320 760 340]);
 
 % ---------------------------------------------------------------- wiring
 add_line(mdl, 'LeadScenario/1', 'LeadDemux/1');
 add_line(mdl, 'TargetPresent/1', 'Visible/1');
 
 add_line(mdl, 'LeadDemux/1', 'GapSum/1');
+add_line(mdl, 'LeadDemux/3', 'LeadAccelTerm/1');
 add_line(mdl, 'EgoDemux/3',   'GapSum/2');
 add_line(mdl, 'GapSum/1',     'GapLen/1');
 add_line(mdl, 'LeadLength/1', 'GapLen/2');
@@ -174,6 +187,7 @@ add_line(mdl, 'EgoDemux/1',  'SpeedNoisy/1');
 add_line(mdl, 'SpeedNoise/1','SpeedNoisy/2');
 
 add_line(mdl, 'GapLen/1', 'InRange/1');
+add_line(mdl, 'InRange/1', 'Visible/2');
 
 add_line(mdl, 'GapDelay/1',   'MeasMux/1');
 add_line(mdl, 'VrelDelay/1',  'MeasMux/2');
@@ -186,12 +200,16 @@ add_line(mdl, 'ACCController/1','CtrlDemux/1');
 
 add_line(mdl, 'CtrlDemux/1', 'EgoVehicle/1');
 add_line(mdl, 'EgoVehicle/1','EgoDemux/1');
+add_line(mdl, 'EgoDemux/4',  'EgoAMeasTerm/1');
 
 add_line(mdl, 'EgoDemux/1', 'LogMux/1');
 add_line(mdl, 'GapLen/1',   'LogMux/2');
 add_line(mdl, 'CtrlDemux/1','LogMux/3');
 add_line(mdl, 'CtrlDemux/2','LogMux/4');
 add_line(mdl, 'CtrlDemux/3','LogMux/5');
+add_line(mdl, 'CtrlDemux/4','LogMux/6');    % gap estimate
+add_line(mdl, 'CtrlDemux/5','LogMux/7');    % relative-speed estimate
+add_line(mdl, 'CtrlDemux/6','LeadAccelEstTerm/1');
 add_line(mdl, 'LogMux/1',   'Log/1');
 
 % ---------------------------------------------------------------- config

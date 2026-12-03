@@ -44,7 +44,7 @@ real-time evaluation.
 | Scenarios | 8 traffic scenarios including a stationary-lead AEB, emergency lead braking, cut-in, stop-and-go and a sensor-noise stress case |
 | Simulink | `build/build_acc_model.m` generates a block model whose S-functions call the same library code |
 | C++ | Header-only real-time port with a golden-trajectory parity test |
-| Tests | 6 MATLAB/Octave test groups (QP, MPC, KF, safety, plant, closed loop) and a C++ parity test |
+| Tests | 6 MATLAB/Octave test groups (QP, MPC, KF, safety, plant, closed loop), a C++ parity test, and a static check of the generated Simulink wiring |
 
 ## Validation results
 

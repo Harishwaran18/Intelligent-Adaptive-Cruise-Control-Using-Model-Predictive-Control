@@ -18,6 +18,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends octave gnuplot-nox
 
+      - name: Simulink model specification
+        run: python3 scripts/check_model_spec.py
+
       - name: Unit and integration tests
         run: octave --no-gui --quiet tests/run_all_tests.m
 

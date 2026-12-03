@@ -12,7 +12,7 @@ addpath(fullfile(root, 'build'));
 addpath(fullfile(root, 'sim'));
 
 names = {'steady_cruise', 'follow_constant', 'lead_slowdown', ...
-         'lead_emergency_brake', 'cut_in', 'stop_and_go'};
+         'lead_emergency_brake', 'emergency_stop', 'cut_in', 'stop_and_go'};
 
 fprintf('\n=== Simulink ACC-MPC validation ===\n');
 for i = 1:numel(names)
