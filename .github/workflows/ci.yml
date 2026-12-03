@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  octave:
+    name: MATLAB/Octave validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Octave
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends octave gnuplot-nox
+
+      - name: Unit and integration tests
+        run: octave --no-gui --quiet tests/run_all_tests.m
+
+      - name: Scenario validation
+        run: octave --no-gui --quiet scripts/run_validation.m
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acc-results
+          path: |
+            results/*.csv
+            results/figures/*.png
+          if-no-files-found: warn
+
+  cpp:
+    name: C++ port and golden parity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S cpp -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Golden parity test
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Smoke-run the CLI
+        run: ./build/acc_sim lead_emergency_brake /tmp/emergency.csv

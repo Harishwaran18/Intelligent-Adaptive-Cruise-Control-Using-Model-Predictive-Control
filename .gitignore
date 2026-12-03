@@ -1,0 +1,38 @@
+# MATLAB / Simulink
+*.asv
+*.m~
+*.autosave
+*.slx.autosave
+*.slxc
+slprj/
+*.slx.r*
+codegen/
+*.mlx~
+*.mdl.r*
+*.slxp
+*.sldd.r*
+
+# Build outputs
+build/*.slx
+build/*.mdl
+results/*.csv
+!results/figures/.gitkeep
+!results/.gitkeep
+
+# C++
+build-cpp/
+cpp/build/
+cpp/acc_sim
+cpp/test_golden
+*.o
+*.obj
+*.exe
+*.out
+compile_commands.json
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp

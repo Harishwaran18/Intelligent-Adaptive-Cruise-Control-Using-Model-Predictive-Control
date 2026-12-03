@@ -1,0 +1,87 @@
+# Architecture
+
+## Execution order
+
+One control period is 100 ms. `acc_simulate` advances the loop in this order
+so that every block sees the same information an ECU would have:
+
+```
+for k = 1:nt
+    1. true gap / relative speed from the scenario and the ego state
+    2. sensor model      acc_sensor_step   noise, quantisation, transport delay
+    3. estimator         acc_kf_step        gap, vrel, a_lead
+    4. safety monitor    acc_safety         TTC, required deceleration
+    5. supervisor        acc_supervisor     mode, d_ref, v_ref
+    6. MPC               acc_mpc_solve      acceleration request
+    7. safety override   (inside 6)         envelope and emergency clamps
+    8. output limiter    (inside 6)         jerk limit
+    9. plant             acc_plant_step     integrate to the next sample
+end
+```
+
+The estimator runs before the controller, so the MPC never sees the current
+measurement. That is the standard one-sample-delay convention and it is what
+makes the closed loop honest about latency.
+
+## Modules
+
+| File | Responsibility |
+|------|----------------|
+| `acc_params.m` | every tunable in one struct; `acc_merge` applies overrides |
+| `acc_discretize.m` | zero-order-hold discretisation of the 4-state model via a 6x6 matrix exponential |
+| `acc_dare.m` | iterative discrete algebraic Riccati solver for the terminal weight |
+| `acc_mpc_setup.m` | prediction matrices, cost matrices, constraint matrix and bounds; built once |
+| `acc_mpc_solve.m` | assembles `q`, `l`, `u` from the current state, calls the QP, extracts `u0` |
+| `acc_qp_setup.m` | forms `H + sigma I + rho A'A` and factors it once |
+| `acc_qp_solve.m` | warm-started ADMM iteration |
+| `acc_kf_init.m`, `acc_kf_step.m` | 3-state lead-vehicle Kalman filter |
+| `acc_safety.m` | TTC, warning/emergency bands, closed-form deceleration envelope |
+| `acc_supervisor.m` | CRUISE / FOLLOW / EMERGENCY / STANDSTILL state machine |
+| `acc_controller_init.m`, `acc_controller_step.m` | glue: one call per sample |
+| `acc_plant_step.m` | nonlinear ego vehicle |
+| `acc_sensor_step.m` | noisy, quantised, delayed radar and wheel speed |
+| `acc_scenarios.m`, `acc_scenario_trajectory.m` | traffic scenarios |
+| `acc_simulate.m` | closed-loop driver |
+| `acc_metrics.m` | performance and acceptance evaluation |
+| `acc_plot_results.m` | five-panel performance figure |
+| `acc_validate.m` | runs the whole suite and writes the report |
+
+## State vectors
+
+| Symbol | Meaning | Units |
+|--------|---------|-------|
+| `x = [d, vrel, v, a]` | gap, relative speed, ego speed, ego acceleration | m, m/s, m/s, m/s^2 |
+| `u` | acceleration request | m/s^2 |
+| `a_lead` | lead acceleration, treated as a measured disturbance | m/s^2 |
+| `z = [U, s_lo, s_hi]` | QP decision vector: horizon of accelerations plus two slack horizons | m/s^2, m |
+
+`vrel = v_lead - v_ego`, so a negative `vrel` means the ego is closing.
+
+## Interfaces
+
+Every subsystem is a pure function of `(state, inputs, params)`:
+
+```matlab
+meas      = acc_sensor_step(sen, gap_true, vrel_true, v_ego, visible)
+[kf, est] = acc_kf_step(kf, meas, a_ego_true, p)
+sf        = acc_safety(gap_est, vrel_est, v_ego, a_lead_f, p)
+sup       = acc_supervisor(sup, p, valid, gap, vrel, v_ego, ttc)
+u0        = acc_mpc_solve(mpc, x0, a_lead, v_ref, a_prev, valid)
+veh       = acc_plant_step(veh, a_cmd, p)
+```
+
+Because no subsystem reaches into another's state, each one is tested in
+isolation (`tests/test_kf.m`, `tests/test_plant.m`, ...) and the C++ port can
+mirror the same call graph.
+
+## Simulink model
+
+`build/build_acc_model.m` creates the block diagram programmatically. Two
+Level-2 MATLAB S-functions wrap the controller and the plant, so the block
+model runs exactly the code the Octave suite validates. Everything around them
+(the scenario source, the noise injection, the quantiser, the unit delays, the
+visibility logic, the logging mux) is built from standard Simulink blocks so
+the diagram stays readable.
+
+The model is regenerated rather than committed as a binary `.slx`, which keeps
+the architecture reviewable in a diff.

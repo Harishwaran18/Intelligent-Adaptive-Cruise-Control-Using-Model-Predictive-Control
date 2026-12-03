@@ -1,0 +1,81 @@
+# C++ reference port
+
+## Purpose
+
+The port exists to show that the controller does not depend on MATLAB language
+features and to put a number on the real-time cost. It is header-only, has no
+third-party dependencies, and allocates all memory in setup so the per-sample
+path performs no allocation.
+
+## Layout
+
+```
+cpp/include/acc/linalg.hpp    Mat, Cholesky, triangular solves, expm
+cpp/include/acc/acc.hpp       parameters, discretisation, DARE, QP, MPC
+cpp/include/acc/acc_loop.hpp  sensor, Kalman filter, safety, supervisor, plant
+cpp/include/acc/scenario.hpp  lead trajectories and the closed-loop driver
+cpp/src/main.cpp              acc_sim CLI, writes the same CSV as the MATLAB suite
+cpp/tests/test_golden.cpp     golden-trajectory parity test
+cpp/tests/golden/             reference trajectory produced by scripts/make_golden.m
+```
+
+## Build
+
+```bash
+cd cpp && make && make test
+# or
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build && ctest --test-dir build
+```
+
+## Measured cost
+
+`acc_sim` reports the mean wall time per control period on one x86-64 core:
+
+| Scenario | Steps | Mean per step | Share of the 100 ms period |
+|---|---|---|---|
+| `follow_constant` | 701 | 0.31 ms | 0.3 % |
+| `lead_emergency_brake` | 501 | 1.28 ms | 1.3 % |
+| `stop_and_go` | 801 | 7.89 ms | 7.9 % |
+
+The worst case is stop-and-go, where the QP sits on several constraint
+boundaries at standstill and runs the most ADMM iterations. The hard bound is
+`p.qp.max_iter = 2000`, which caps the per-sample cost deterministically.
+
+## Porting notes
+
+* `Mat` is row-major with explicit dimensions; the kernels are written for the
+  fixed shapes used here (60x60 factorisations, 120x60 products) and are not
+  general-purpose BLAS replacements.
+* `expm` uses scaling and squaring with an 18-term Taylor series. It matches the
+  MATLAB matrix exponential to about 1e-15 for the 6x6 system.
+* The DARE solver is a plain value iteration; it converges in a few hundred
+  steps for the 2-state `(v, a)` subsystem and runs once at start-up.
+* The QP mirrors `acc_qp_solve.m` operation for operation, including the
+  over-relaxation factor and the warm-start convention, so the two
+  implementations stay comparable.
+* The Kalman filter uses a closed-form 2x2 inverse for `S` instead of a general
+  solve.
+
+## Golden parity
+
+`scripts/make_golden.m` runs the MATLAB implementation with sensor noise
+disabled and a fixed QP iteration count and writes
+`cpp/tests/golden/follow_constant.csv`. `test_golden` runs the same scenario in
+C++ and compares the trajectories.
+
+The fixed iteration count matters: with the tolerance-based stopping rule the
+two sides stop at different iterations and the comparison measures the stopping
+criterion rather than the algorithm. With a fixed count the first 26 samples
+agree to 1e-9 and the trajectories then separate at the 1e-1 level in a region
+where the QP is nearly degenerate (the jerk bound and the gap slack are both
+active). The test therefore asserts behavioural equivalence:
+
+```
+max |dv|     <= 0.6 m/s
+max |da_cmd| <= 1.5 m/s^2
+max |dgap|   <= 1.0 m
+mode sequence identical
+```
+
+Bit-exact parity would require both implementations to call the same solver
+library, which is listed in the roadmap.
