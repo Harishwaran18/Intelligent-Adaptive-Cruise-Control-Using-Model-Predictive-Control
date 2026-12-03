@@ -54,6 +54,17 @@ untested in this environment — do not claim it has been run.
   on purpose; removing the filter reintroduces a 3 s limit cycle.
 * The gap constraint is two-sided on purpose (see `docs/MPC_DESIGN.md`). A
   one-sided constraint makes the steady-state gap drift above `d_ref`.
+* Keep the gap penalty purely quadratic. A linear term puts the optimum on a
+  non-differentiable kink; the ADMM then hops across it every sample, which
+  shows up as a limit cycle and as 1e-1 divergence between the ports.
+* The headway error belongs in the *reference* (`k_gap`), not only in the MPC
+  cost. Removing `k_gap` reintroduces the brake/overshoot/accelerate cycle even
+  with the gap penalty present.
+* The jerk limit is asymmetric (4 apply / 8 release). A symmetric limit keeps
+  the brake applied for seconds after the hazard has passed and causes a large
+  undershoot in the emergency scenarios.
+* `v_std_tail` in the validation report is the settling check. If it grows,
+  the loop is hunting even when `speed_rmse` still looks good.
 * `results/*.csv` is git-ignored; `results/figures/*.png` is committed because
   the README links to it.
 * Regenerating the golden data changes `cpp/tests/golden/follow_constant.csv`.

@@ -45,6 +45,10 @@ int main(int argc, char** argv) {
         scn.duration = 50; scn.v_set = 28; scn.ego_v0 = 25;
         scn.lead_v0 = 25; scn.lead_gap0 = 32;
         scn.lead_accel = [](double t) { return (t >= 12 && t < 14.5) ? -6.0 : 0.0; };
+    } else if (name == "emergency_stop") {
+        scn.duration = 40; scn.v_set = 30; scn.ego_v0 = 30;
+        scn.lead_v0 = 30; scn.lead_gap0 = 30;
+        scn.lead_accel = [](double t) { return (t >= 8 && t < 11.34) ? -9.0 : 0.0; };
     } else if (name == "cut_in") {
         scn.duration = 60; scn.v_set = 30; scn.ego_v0 = 30;
         scn.lead_v0 = 20; scn.lead_gap0 = 140; scn.appear_time = 12;
@@ -55,6 +59,13 @@ int main(int argc, char** argv) {
         scn.lead_accel = [](double t) {
             return (t >= 12 && t < 17) ? -3.6 : ((t >= 40 && t < 47) ? 2.14 : 0.0);
         };
+    } else if (name == "noise_stress") {
+        scn.duration = 70; scn.v_set = 30; scn.ego_v0 = 25;
+        scn.lead_v0 = 25; scn.lead_gap0 = 55;
+        scn.lead_accel = [](double t) { return (t >= 20 && t < 28) ? -2.0 : 0.0; };
+        p.sensor.enable_noise = true;
+        p.sensor.noise_gap = 0.75; p.sensor.noise_vrel = 0.45;
+        p.sensor.noise_speed = 0.30; p.sensor.delay = 2;
     } else {
         std::fprintf(stderr, "unknown scenario '%s'\n", name.c_str());
         return 2;

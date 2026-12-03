@@ -41,8 +41,11 @@ a_prev = 2.5;
 x0 = [200; 0; 10; 2];
 [u0, ~, mpc] = acc_mpc_solve(mpc, x0, 0, 40, a_prev, false);
 acc_check(u0 <= p.vehicle.a_max + 1e-9 && u0 >= p.vehicle.a_min - 1e-9, 'u0 within bounds');
-acc_check(abs(u0 - a_prev) <= p.mpc.jerk_max * p.Ts + 1e-6, ...
-          'jerk constraint respected (du=%.3f)', u0 - a_prev);
+du = u0 - a_prev;
+j_hi = p.mpc.jerk_release * p.Ts;
+j_lo = p.mpc.jerk_max     * p.Ts;
+acc_check(du <= j_hi + 1e-6 && du >= -j_lo - 1e-6, ...
+          'jerk constraint respected (du=%.3f)', du);
 
 % ---- 6. the condensed QP reproduces the stored prediction matrices
 Sd = zeros(N, 4*N);

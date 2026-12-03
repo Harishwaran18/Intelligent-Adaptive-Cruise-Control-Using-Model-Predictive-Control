@@ -29,10 +29,35 @@ end
 c.dwell = sup.dwell;
 
 % ---------------- 4. speed reference for the MPC
+% EMERGENCY keeps the normal reference: the braking authority comes from the
+% safety envelope and the gap constraint, not from asking the MPC to stop.
+% Targeting zero in EMERGENCY made the ego brake to a standstill while the
+% lead was still rolling, which then required a long, oscillatory recovery.
+% Only STANDSTILL asks for zero.
 v_ref = p.acc.v_set;
-if c.mode >= 2
-    v_ref = 0;          % emergency / standstill: stop tracking the set speed
+if est.valid
+    % Speed-offset reference: ask for the lead's speed plus a term that is
+    % proportional to the headway error. This is the classic ACC law and it is
+    % what damps the loop; with the gap error handled only by the MPC's
+    % penalty, the controller brakes hard, overshoots the gap, accelerates
+    % hard and repeats.
+    v_ref = min(v_ref, est.v_lead + p.acc.k_gap * (est.gap - sup.d_ref));
 end
+if c.mode == 3
+    v_ref = 0;
+end
+v_ref = max(0, v_ref);
+
+% Rate-limit the reference. The lead's speed can step by several m/s within a
+% few samples, and an MPC that is asked to reach the new reference as fast as
+% its constraints allow will saturate the brake. Ramping the reference makes
+% the controller decelerate *with* the lead instead of over-braking and then
+% paying for the recovery.
+if ~isnan(c.v_ref_prev)
+    dv = p.acc.v_ref_rate * p.Ts;
+    v_ref = min(max(v_ref, c.v_ref_prev - dv), c.v_ref_prev + dv);
+end
+c.v_ref_prev = v_ref;
 
 % ---------------- 5. lead-acceleration preview
 % The preview is low-pass filtered. Without the filter the estimator and the
@@ -66,12 +91,18 @@ a_cmd = min(max(a_cmd, p.vehicle.a_min), p.vehicle.a_max);
 % A production ACC sends its request through a jerk limiter before the
 % actuator. Comfort is protected in normal operation; an emergency stop is
 % allowed to use the full brake slew rate.
-j_lim = p.mpc.jerk_max;
+% Applying the brake and releasing it are not symmetric: a hydraulic system
+% dumps pressure far faster than it builds it. Limiting both directions at the
+% comfort value means a brake that was applied at the maximum rate takes
+% seconds to unwind, and the vehicle keeps slowing after the hazard has gone.
+j_app = p.mpc.jerk_max;
+j_rel = p.mpc.jerk_release;
 if c.mode == 2
-    j_lim = p.safety.jerk_emergency;
+    j_app = p.safety.jerk_emergency;
+    j_rel = p.safety.jerk_emergency;
 end
 da = a_cmd - c.a_prev;
-da = min(max(da, -j_lim * p.Ts), j_lim * p.Ts);
+da = min(max(da, -j_app * p.Ts), j_rel * p.Ts);
 a_cmd = c.a_prev + da;
 
 c.a_prev = a_cmd;

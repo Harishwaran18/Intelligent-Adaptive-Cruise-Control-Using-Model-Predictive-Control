@@ -50,18 +50,23 @@ real-time evaluation.
 
 Produced by `scripts/run_validation.m` on Octave 9.4, sensor noise enabled.
 
-| scenario | min gap [m] | min TTC [s] | speed RMSE [m/s] | gap error [m] | peak jerk [m/s³] | mean QP iters | result |
-|---|---|---|---|---|---|---|---|
-| steady_cruise | – | – | 0.32 | 0.00 | 3.00 | 11 | PASS |
-| follow_constant | 41.15 | 11.72 | 0.13 | 2.04 | 3.92 | 21 | PASS |
-| lead_slowdown | 29.08 | 12.71 | 0.09 | 2.41 | 3.97 | 48 | PASS |
-| lead_emergency_brake | 15.26 | 1.91 | 0.17 | 2.33 | 9.36 | 132 | PASS |
-| cut_in | 11.03 | 1.95 | 0.15 | 2.00 | 11.18 | 44 | PASS |
-| stop_and_go | 8.91 | 2.52 | 0.12 | 2.69 | 4.57 | 547 | PASS |
-| noise_stress | 16.90 | 4.20 | 1.44 | 6.94 | 4.69 | 165 | PASS |
+| scenario | min gap [m] | min TTC [s] | speed RMSE [m/s] | gap error [m] | tail speed std [m/s] | peak jerk [m/s³] | mean QP iters | result |
+|---|---|---|---|---|---|---|---|---|
+| steady_cruise | – | – | 0.39 | 0.00 | 0.02 | 3.00 | 68 | PASS |
+| follow_constant | 41.15 | 16.82 | 0.03 | 1.71 | 0.03 | 3.00 | 58 | PASS |
+| lead_slowdown | 28.15 | 16.95 | 0.03 | 1.29 | 0.03 | 3.83 | 58 | PASS |
+| lead_emergency_brake | 19.62 | 3.67 | 0.07 | 1.21 | 0.05 | 7.86 | 62 | PASS |
+| emergency_stop | 3.25 | 0.83 | 0.00 | 2.02 | 0.00 | 7.32 | 1308 | PASS |
+| cut_in | 10.45 | 2.00 | 0.05 | 1.73 | 0.04 | 7.85 | 63 | PASS |
+| stop_and_go | 7.69 | 5.97 | 0.05 | 1.39 | 0.05 | 5.67 | 384 | PASS |
+| noise_stress | 18.11 | 8.82 | 0.10 | 2.15 | 0.10 | 4.71 | 68 | PASS |
 
-No scenario collides; the emergency case stops 15.3 m short of the lead with a
-1.9 s minimum time-to-collision and uses the full −8 m/s² brake authority.
+No scenario collides. `emergency_stop` is the worst case: the lead brakes at
+−9 m/s² from 30 m/s, the ego uses its full −8 m/s² authority and stops 3.3 m
+short, with a minimum time-to-collision of 0.83 s. The tail speed standard
+deviation is the settling check — a scenario can have a good RMSE and still be
+hunting, and this column is what caught the limit cycle that the earlier tuning
+produced.
 
 ## Quick start
 

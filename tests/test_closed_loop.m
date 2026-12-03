@@ -26,7 +26,9 @@ acc_check(min(res.gap) > 1.0, 'no collision after the cut-in (%.2f m)', min(res.
 sel = res.t > 40;
 acc_check(mean(res.lead_valid(sel)) > 0.95, 'cut-in target tracked');
 
-% ---- 5. mode supervision: emergency mode is entered
-res = acc_simulate(acc_scenarios('lead_emergency_brake'), p);
+% ---- 5. mode supervision: a must-stop event enters EMERGENCY mode
+res = acc_simulate(acc_scenarios('emergency_stop'), p);
 acc_check(any(res.mode == 2), 'EMERGENCY mode entered');
+acc_check(min(res.gap) > 0, 'stopped short of a full-braking lead (%.2f m)', ...
+          min(res.gap));
 end

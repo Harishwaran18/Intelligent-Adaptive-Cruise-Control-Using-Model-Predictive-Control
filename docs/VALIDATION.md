@@ -33,6 +33,7 @@ as a CI gate.
 | `speed_rmse` | RMSE against the mode-dependent target (`v_set` in CRUISE, `v_lead` in FOLLOW) over the last 25 % |
 | `speed_overshoot` | peak CRUISE speed minus `v_set` |
 | `max_gap_error` | largest `abs(gap - d_ref)` while a lead is tracked, last 25 % |
+| `v_std_tail` | standard deviation of the speed over the last 25 % — the settling check |
 | `max_jerk` | largest realised jerk while moving (standstill is excluded because the brake hold is modelled as an acceleration discontinuity) |
 | `max_decel` | most negative acceleration request |
 | `mean_iters`, `max_iters`, `converged_pct` | QP effort |
@@ -41,20 +42,26 @@ The speed RMSE is deliberately mode dependent. Measuring against `v_set` while
 following a 25 m/s lead with a 30 m/s set speed would report a 5 m/s "error"
 that is in fact correct behaviour.
 
+`v_std_tail` exists because an aggregate RMSE hides a closed loop that is still
+hunting: a limit cycle with a 1 m/s amplitude costs far less in RMSE than a
+single 5 m/s transient, so a badly damped controller can pass on RMSE alone.
+The tuning in `acc_params.m` was validated against this column.
+
 ## Acceptance criteria
 
 Each scenario carries its own thresholds in `acc_scenarios.m`, chosen to be
 demanding but achievable, so the suite catches regressions:
 
-| Scenario | min gap | max gap error | max jerk | other |
-|---|---|---|---|---|
-| `steady_cruise` | - | - | 5.0 | speed RMSE <= 0.5, overshoot <= 1.5 |
-| `follow_constant` | 4.0 | 3.0 | 5.0 | |
-| `lead_slowdown` | 4.0 | 4.0 | 5.0 | |
-| `lead_emergency_brake` | 5.0 | 6.0 | 22.0 | peak decel <= -5.0 |
-| `cut_in` | 4.0 | 4.0 | 15.0 | |
-| `stop_and_go` | 3.0 | 4.0 | 5.0 | |
-| `noise_stress` | 3.0 | 8.0 | 6.0 | |
+| Scenario | min gap | max gap error | tail speed std | max jerk | other |
+|---|---|---|---|---|---|
+| `steady_cruise` | - | - | 0.2 | 5.0 | speed RMSE <= 0.5, overshoot <= 1.5 |
+| `follow_constant` | 4.0 | 3.0 | 0.2 | 5.0 | |
+| `lead_slowdown` | 4.0 | 4.0 | 0.2 | 5.0 | |
+| `lead_emergency_brake` | 5.0 | 6.0 | 0.3 | 22.0 | peak decel <= -5.0 |
+| `emergency_stop` | 2.0 | 12.0 | 1.0 | 25.0 | peak decel <= -7.5 |
+| `cut_in` | 4.0 | 4.0 | 0.3 | 15.0 | |
+| `stop_and_go` | 3.0 | 4.0 | 0.2 | 6.0 | |
+| `noise_stress` | 3.0 | 8.0 | 0.4 | 6.0 | |
 
 The relaxed jerk limits for `lead_emergency_brake` and `cut_in` are deliberate:
 when the safety envelope or the AEB overrides the MPC, comfort is subordinated
@@ -77,9 +84,16 @@ holds the request to 4 m/s^3.
 
 * The Simulink model requires MATLAB and is not exercised in CI. The numerical
   core it calls is the same code the Octave suite covers.
-* The C++ port agrees with MATLAB to 1e-9 for most samples but separates at the
-  1e-1 level in a few near-degenerate QPs where the jerk constraint and the gap
-  slack are simultaneously active. The parity test asserts behavioural
-  equivalence rather than bit equality for that reason.
-* Stop-and-go is the worst case for the solver (549 mean iterations) because
-  the QP stays on several constraint boundaries while the vehicle is at rest.
+* The C++ port reproduces the MATLAB trajectories to 1e-12 on the golden
+  scenario, but the comparison only covers one scenario. The other seven are
+  checked by eye and by the summary statistics `acc_sim` prints, not by an
+  automated tolerance.
+* `emergency_stop` is the worst case for the solver (1308 mean iterations)
+  because the QP stays on several constraint boundaries while the vehicle comes
+  to rest. It still fits in 17 % of the control period, but a production
+  deployment would want a hard iteration cap tuned for that case.
+* The emergency response is deliberately conservative: the required-
+  deceleration envelope assumes the lead may brake harder than estimated, so
+  the ego undershoots the lead's speed by about 5 m/s before recovering. That
+  is the safe direction to err in, but it is not the smoothest possible
+  response.

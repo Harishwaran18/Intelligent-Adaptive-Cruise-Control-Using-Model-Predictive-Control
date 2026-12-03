@@ -34,6 +34,8 @@ p.vehicle.a_max            =  3.0;    % maximum drive acceleration [m/s^2]
 
 % ---------------------------------------------------------------- ACC spec
 p.acc.v_set          = 30.0;   % driver-set cruise speed [m/s] (108 km/h)
+p.acc.k_gap          = 0.25;   % headway error -> speed offset [1/s]
+p.acc.v_ref_rate     = 6.0;    % speed-reference slew rate [m/s^2]
 p.acc.standstill_gap = 5.0;    % bumper gap at standstill [m]
 p.acc.headway        = 1.4;    % time headway [s]
 p.acc.detect_range   = 150.0;  % radar range [m]
@@ -42,14 +44,17 @@ p.acc.gap_floor      = 2.0;    % absolute minimum gap enforced [m]
 % ---------------------------------------------------------------- MPC
 p.mpc.horizon        = 20;     % prediction steps N (N*Ts = 2.0 s)
 p.mpc.q_speed        = 1.0;    % weight on (v - v_ref)^2
-p.mpc.q_accel        = 0.05;   % weight on a_ego^2 (comfort)
+p.mpc.q_accel        = 0.50;   % weight on a_ego^2 (comfort)
 p.mpc.r_accel        = 0.10;   % weight on u^2
 p.mpc.r_jerk         = 5.0;    % weight on (u_k - u_{k-1})^2
-p.mpc.gap_penalty    = 80.0;   % linear penalty per metre too close
-p.mpc.gap_penalty_q  = 20.0;   % quadratic penalty when too close
+p.mpc.gap_penalty    = 0.0;    % linear penalty per metre too close
+                               % (a linear term makes the cost kink at the
+                               %  boundary, and the MPC chatters across it)
+p.mpc.gap_penalty_q  = 10.0;   % quadratic penalty when too close
 p.mpc.gap_far_q      = 0.20;   % quadratic penalty when too far (headway pull)
 p.mpc.slack_reg      = 1e-4;   % regularisation so the QP Hessian is PD
 p.mpc.jerk_max       = 4.0;    % constraint on |du/dt| [m/s^3]
+p.mpc.jerk_release   = 8.0;    % faster release than application [m/s^3]
 p.mpc.lead_accel_tau = 0.40;   % low-pass on the lead-acceleration preview [s]
 
 % ---------------------------------------------------------------- QP solver

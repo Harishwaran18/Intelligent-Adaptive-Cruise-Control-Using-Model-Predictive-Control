@@ -43,6 +43,17 @@ cruise = res.mode == 0;
 if any(cruise), met.speed_overshoot = max(v(cruise)) - vset;
 else,           met.speed_overshoot = 0; end
 
+% Settling: an aggregate RMSE over the tail hides a closed loop that is still
+% hunting, so record how much the speed and the request actually move once the
+% scenario has had time to settle.
+if sum(settle) > 5
+    met.v_std_tail = std(v(settle));
+    met.a_std_tail = std(res.a_cmd(settle));
+else
+    met.v_std_tail = 0;
+    met.a_std_tail = 0;
+end
+
 sel = settle & res.lead_valid;
 if any(sel)
     met.max_gap_error = max(abs(gap(sel) - res.d_ref(sel)));
@@ -95,6 +106,12 @@ if isfield(c, 'max_speed_rmse') && ~(met.speed_rmse <= c.max_speed_rmse)
 end
 if isfield(c, 'max_speed_overshoot') && met.speed_overshoot > c.max_speed_overshoot
     fail{end+1} = sprintf('overshoot %.2f > %.2f m/s', met.speed_overshoot, c.max_speed_overshoot);
+end
+if isfield(c, 'max_v_std') && met.v_std_tail > c.max_v_std
+    fail{end+1} = sprintf('tail speed std %.2f > %.2f m/s', met.v_std_tail, c.max_v_std);
+end
+if isfield(c, 'max_a_std') && met.a_std_tail > c.max_a_std
+    fail{end+1} = sprintf('tail accel std %.2f > %.2f m/s^2', met.a_std_tail, c.max_a_std);
 end
 if isfield(c, 'min_decel') && met.max_decel > c.min_decel
     fail{end+1} = sprintf('peak decel %.2f > %.2f m/s^2', met.max_decel, c.min_decel);

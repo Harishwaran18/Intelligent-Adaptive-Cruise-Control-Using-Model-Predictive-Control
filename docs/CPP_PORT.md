@@ -33,13 +33,18 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build && ctest --test
 
 | Scenario | Steps | Mean per step | Share of the 100 ms period |
 |---|---|---|---|
-| `follow_constant` | 701 | 0.31 ms | 0.3 % |
-| `lead_emergency_brake` | 501 | 1.28 ms | 1.3 % |
-| `stop_and_go` | 801 | 7.89 ms | 7.9 % |
+| `follow_constant` | 701 | 0.80 ms | 0.8 % |
+| `lead_emergency_brake` | 501 | 0.83 ms | 0.8 % |
+| `cut_in` | 601 | 0.87 ms | 0.9 % |
+| `stop_and_go` | 801 | 4.87 ms | 4.9 % |
+| `emergency_stop` | 401 | 16.81 ms | 16.8 % |
 
-The worst case is stop-and-go, where the QP sits on several constraint
-boundaries at standstill and runs the most ADMM iterations. The hard bound is
-`p.qp.max_iter = 2000`, which caps the per-sample cost deterministically.
+Nominal following costs well under 1 ms, leaving a factor of 100 of headroom
+against the 100 ms control period. The two expensive cases are the ones where
+the QP sits on several constraint boundaries at once — standstill hold, and a
+full-authority stop where the acceleration, jerk and gap rows are all active.
+Even the worst case (`emergency_stop`) finishes in a sixth of the period, and
+`p.qp.max_iter = 2000` puts a deterministic ceiling on the per-sample cost.
 
 ## Porting notes
 
@@ -65,17 +70,22 @@ C++ and compares the trajectories.
 
 The fixed iteration count matters: with the tolerance-based stopping rule the
 two sides stop at different iterations and the comparison measures the stopping
-criterion rather than the algorithm. With a fixed count the first 26 samples
-agree to 1e-9 and the trajectories then separate at the 1e-1 level in a region
-where the QP is nearly degenerate (the jerk bound and the gap slack are both
-active). The test therefore asserts behavioural equivalence:
+criterion rather than the algorithm.
+
+With a fixed count the two ports agree to close to machine precision:
 
 ```
-max |dv|     <= 0.6 m/s
-max |da_cmd| <= 1.5 m/s^2
-max |dgap|   <= 1.0 m
+max |dv|     = 1.8e-12 m/s
+max |da_cmd| = 3.8e-12 m/s^2
+max |dgap|   = 2.2e-11 m
 mode sequence identical
 ```
 
-Bit-exact parity would require both implementations to call the same solver
-library, which is listed in the roadmap.
+The test asserts `1e-6` on each signal — loose enough to survive a different
+`libm`, tight enough to catch any algorithmic drift.
+
+This was not always the case. An earlier cost had a large *linear* gap penalty,
+which makes the optimum sit on a non-differentiable kink; a finite-budget ADMM
+then hops between the two sides and the two ports diverged at the 1e-1 level.
+Removing the linear term (see `docs/MPC_DESIGN.md`) made the problem strictly
+convex and unique, and the parity went to 1e-12 with no other change.

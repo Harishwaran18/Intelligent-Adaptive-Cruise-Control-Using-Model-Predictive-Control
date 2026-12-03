@@ -48,6 +48,8 @@ struct Params {
 
     struct Acc {
         double v_set = 30.0;
+        double k_gap = 0.25;             // headway error -> speed offset [1/s]
+        double v_ref_rate = 6.0;         // speed-reference slew rate [m/s^2]
         double standstill_gap = 5.0;
         double headway = 1.4;
         double detect_range = 150.0;
@@ -57,14 +59,15 @@ struct Params {
     struct Mpc {
         int    horizon = 20;
         double q_speed = 1.0;
-        double q_accel = 0.05;
+        double q_accel = 0.50;
         double r_accel = 0.10;
         double r_jerk = 5.0;
-        double gap_penalty = 80.0;
-        double gap_penalty_q = 20.0;
+        double gap_penalty = 0.0;
+        double gap_penalty_q = 10.0;
         double gap_far_q = 0.20;
         double slack_reg = 1e-4;
-        double jerk_max = 4.0;
+        double jerk_max = 4.0;           // brake application limit
+        double jerk_release = 8.0;       // brake release limit
         double lead_accel_tau = 0.40;
     } mpc;
 
@@ -276,7 +279,8 @@ struct Mpc {
     std::vector<double> l, u;
     Qp qp;
     std::vector<double> x, y;                    // warm start
-    double a_min = -8.0, a_max = 3.0, jerk_max = 4.0, Ts = 0.1;
+    double a_min = -8.0, a_max = 3.0, jerk_max = 4.0, jerk_release = 8.0;
+    double Ts = 0.1;
 };
 
 inline Mpc mpc_setup(const Params& p) {
@@ -426,12 +430,13 @@ inline Mpc mpc_setup(const Params& p) {
 
     mpc.l.assign(m, 0.0);
     mpc.u.assign(m, 0.0);
-    const double jT = p.mpc.jerk_max * p.Ts;
+    const double jTa = p.mpc.jerk_max * p.Ts;
+    const double jTr = p.mpc.jerk_release * p.Ts;
     for (int i = 0; i < N; ++i) {
         mpc.l[i] = p.vehicle.a_min;
         mpc.u[i] = p.vehicle.a_max;
-        mpc.l[N + i] = -jT;
-        mpc.u[N + i] = jT;
+        mpc.l[N + i] = -jTa;
+        mpc.u[N + i] = jTr;
         mpc.l[2 * N + i] = -kInf;
         mpc.u[2 * N + i] = kInf;
         mpc.l[3 * N + i] = -kInf;
@@ -448,6 +453,7 @@ inline Mpc mpc_setup(const Params& p) {
     mpc.a_min = p.vehicle.a_min;
     mpc.a_max = p.vehicle.a_max;
     mpc.jerk_max = p.mpc.jerk_max;
+    mpc.jerk_release = p.mpc.jerk_release;
     mpc.Ts = p.Ts;
     return mpc;
 }
@@ -466,10 +472,11 @@ inline double mpc_solve(Mpc& mpc, const double x0[4], double a_lead, double v_re
     }
     for (int i = 0; i < 2 * N; ++i) q[N + i] = mpc.qs[N + i];
 
-    const double jT = mpc.jerk_max * mpc.Ts;
+    const double jTa = mpc.jerk_max * mpc.Ts;
+    const double jTr = mpc.jerk_release * mpc.Ts;
     std::vector<double> l = mpc.l, u = mpc.u;
-    l[N] = a_prev - jT;
-    u[N] = a_prev + jT;
+    l[N] = a_prev - jTa;
+    u[N] = a_prev + jTr;
 
     for (int i = 0; i < N; ++i) {
         double g = mpc.GapC(i, 0);

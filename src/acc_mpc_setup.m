@@ -128,13 +128,15 @@ SpeedX = Pvv;
 SpeedA = Qvv * ones(N, 1);
 
 % ---------------------------------------------------------- bound buffers
-jT = p.mpc.jerk_max * p.Ts;
+% Asymmetric jerk: applying the brake and releasing it have different limits.
+jTa = p.mpc.jerk_max     * p.Ts;
+jTr = p.mpc.jerk_release * p.Ts;
 l = zeros(6*N, 1);
 u = zeros(6*N, 1);
 l(1:N)             = p.vehicle.a_min;
 u(1:N)             = p.vehicle.a_max;
-l(N+1:2*N)         = -jT;
-u(N+1:2*N)         =  jT;
+l(N+1:2*N)         = -jTa;
+u(N+1:2*N)         =  jTr;
 l(2*N+1:3*N)       = -inf;
 u(2*N+1:3*N)       =  inf;
 l(3*N+1:4*N)       = -inf;
@@ -170,7 +172,8 @@ mpc.Gv      = Gv;
 mpc.Pt      = Pt;
 mpc.a_min   = p.vehicle.a_min;
 mpc.a_max   = p.vehicle.a_max;
-mpc.jerk_max = p.mpc.jerk_max;
+mpc.jerk_max     = p.mpc.jerk_max;
+mpc.jerk_release = p.mpc.jerk_release;
 mpc.Ts      = p.Ts;
 mpc.GapRowMask = ones(N, 1);   % multiplied by 0 when no lead is present
 mpc.l       = l;

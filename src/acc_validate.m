@@ -94,17 +94,17 @@ fprintf('\n');
 fprintf('==============================================================================\n');
 fprintf(' ACC-MPC validation report\n');
 fprintf('==============================================================================\n');
-fprintf('%-22s %8s %8s %8s %8s %7s %6s %6s\n', ...
-        'scenario', 'minGap', 'minTTC', 'vRMSE', 'gapErr', 'jerk', 'iters', 'result');
-fprintf('%-22s %8s %8s %8s %8s %7s %6s %6s\n', ...
-        '', '[m]', '[s]', '[m/s]', '[m]', '[m/s3]', '', '');
-fprintf('------------------------------------------------------------------------------\n');
+fprintf('%-22s %8s %8s %8s %8s %7s %7s %6s %6s\n', ...
+        'scenario', 'minGap', 'minTTC', 'vRMSE', 'gapErr', 'vStd', 'jerk', 'iters', 'result');
+fprintf('%-22s %8s %8s %8s %8s %7s %7s %6s %6s\n', ...
+        '', '[m]', '[s]', '[m/s]', '[m]', '[m/s]', '[m/s3]', '', '');
+fprintf('------------------------------------------------------------------------------------\n');
 for i = 1:numel(summary)
     m = summary(i).metrics;
     if summary(i).pass, verdict = 'PASS'; else, verdict = 'FAIL'; end
-    fprintf('%-22s %8.2f %8.2f %8.2f %8.2f %7.2f %6.0f %6s\n', ...
+    fprintf('%-22s %8.2f %8.2f %8.2f %8.2f %7.2f %7.2f %6.0f %6s\n', ...
             m.name, m.min_gap, m.min_ttc, m.speed_rmse, m.max_gap_error, ...
-            m.max_jerk, m.mean_iters, verdict);
+            m.v_std_tail, m.max_jerk, m.mean_iters, verdict);
 end
 fprintf('------------------------------------------------------------------------------\n');
 

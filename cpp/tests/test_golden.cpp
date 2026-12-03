@@ -90,19 +90,15 @@ int main(int argc, char** argv) {
     std::printf("  max |dgap|  = %.3e m\n", max_gap);
     std::printf("  mode mismatches = %d\n", mode_mismatch);
 
-    // The two ports share the algorithm but not the floating-point
-    // arithmetic of the ADMM. In a few near-degenerate QPs (the jerk
-    // constraint and the gap slack are simultaneously active) the iterate
-    // is only determined to the solver tolerance, so the trajectories
-    // separate at the 1e-1 level even though every other sample agrees to
-    // 1e-9. The bounds below assert behavioural equivalence; bit-exact
-    // agreement would need both sides to call the same solver library.
-    const double tol_v = 0.6, tol_a = 1.5, tol_gap = 1.0;
+    // Both sides run the same algorithm with a fixed iteration budget, so the
+    // only difference is floating-point rounding. A converged ADMM step is
+    // unique, so the trajectories should agree to close to machine precision;
+    // the bound is deliberately loose enough to survive a different libm.
+    const double tol_v = 1e-6, tol_a = 1e-6, tol_gap = 1e-6;
     if (max_v > tol_v || max_a > tol_a || max_gap > tol_gap || mode_mismatch > 0) {
         std::fprintf(stderr, "FAIL: C++ and MATLAB implementations diverged\n");
         return 1;
     }
-    std::printf("PASS: behaviourally equivalent (|dv|<=%.1f, |da|<=%.1f, |dgap|<=%.1f)\n",
-                tol_v, tol_a, tol_gap);
+    std::printf("PASS: numerically equivalent (|dv|,|da|,|dgap| <= %.0e)\n", tol_v);
     return 0;
 }

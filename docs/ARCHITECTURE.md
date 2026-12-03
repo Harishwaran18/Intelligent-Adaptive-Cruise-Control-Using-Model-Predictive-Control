@@ -11,13 +11,25 @@ for k = 1:nt
     2. sensor model      acc_sensor_step   noise, quantisation, transport delay
     3. estimator         acc_kf_step        gap, vrel, a_lead
     4. safety monitor    acc_safety         TTC, required deceleration
-    5. supervisor        acc_supervisor     mode, d_ref, v_ref
-    6. MPC               acc_mpc_solve      acceleration request
-    7. safety override   (inside 6)         envelope and emergency clamps
-    8. output limiter    (inside 6)         jerk limit
-    9. plant             acc_plant_step     integrate to the next sample
+    5. supervisor        acc_supervisor     mode, d_ref
+    6. reference         (inside 5)         headway law + slew limit -> v_ref
+    7. MPC               acc_mpc_solve      acceleration request
+    8. safety override   (inside 6)         envelope and emergency clamps
+    9. output limiter    (inside 6)         jerk limit (asymmetric)
+   10. plant             acc_plant_step     integrate to the next sample
 end
 ```
+
+The reference is built before the MPC runs, and it is the piece that carries
+the headway error in normal following:
+
+```matlab
+v_ref = min(v_set, v_lead + k_gap*(gap - d_ref));   % proportional headway law
+v_ref = clamp(v_ref, v_ref_prev - v_ref_rate*Ts, ...);  % no step demands
+```
+
+Leaving that error to the MPC's gap penalty instead produces a brake /
+overshoot / accelerate cycle; see `docs/MPC_DESIGN.md`.
 
 The estimator runs before the controller, so the MPC never sees the current
 measurement. That is the standard one-sample-delay convention and it is what

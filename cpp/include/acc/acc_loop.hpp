@@ -254,6 +254,7 @@ struct Controller {
     Kf kf;
     SupervisorState sup;
     double a_prev = 0.0, a_lead_f = 0.0;
+    double v_ref_prev = -1e9;   // disables the reference ramp on the first sample
 };
 
 struct ControlOutput {
@@ -285,8 +286,25 @@ inline ControlOutput controller_step(Controller& c, const Measurement& m,
 
     supervise(c.sup, p, est.valid, gap_est, est.vrel, m.v_ego, sf.ttc);
 
+    // EMERGENCY keeps the normal reference; only STANDSTILL asks for zero.
     double v_ref = p.acc.v_set;
-    if (c.sup.mode >= 2) v_ref = 0.0;
+    if (est.valid) {
+        // Speed-offset reference: the lead's speed plus a term proportional to
+        // the headway error. This is what damps the loop; leaving the gap error
+        // to the MPC penalty alone makes the controller brake, overshoot the
+        // gap, accelerate and repeat.
+        v_ref = std::min(v_ref, est.v_lead + p.acc.k_gap * (gap_est - c.sup.d_ref));
+    }
+    if (c.sup.mode == 3) v_ref = 0.0;
+    v_ref = std::max(0.0, v_ref);
+
+    // Ramp the reference: an MPC asked to reach a stepped reference as fast as
+    // its constraints allow saturates the brake.
+    if (c.v_ref_prev > -1e3) {
+        const double dv = p.acc.v_ref_rate * p.Ts;
+        v_ref = std::min(std::max(v_ref, c.v_ref_prev - dv), c.v_ref_prev + dv);
+    }
+    c.v_ref_prev = v_ref;
 
     const double alpha_f = p.Ts / (p.mpc.lead_accel_tau + p.Ts);
     c.a_lead_f += alpha_f * (est.a_lead - c.a_lead_f);
@@ -301,9 +319,11 @@ inline ControlOutput controller_step(Controller& c, const Measurement& m,
     else if (c.sup.mode == 3) a_cmd = std::min(a_cmd, 0.0);
     a_cmd = std::min(std::max(a_cmd, p.vehicle.a_min), p.vehicle.a_max);
 
-    double j_lim = (c.sup.mode == 2) ? p.safety.jerk_emergency : p.mpc.jerk_max;
+    // Applying and releasing the brake have different limits.
+    double j_app = (c.sup.mode == 2) ? p.safety.jerk_emergency : p.mpc.jerk_max;
+    double j_rel = (c.sup.mode == 2) ? p.safety.jerk_emergency : p.mpc.jerk_release;
     double da = a_cmd - c.a_prev;
-    da = std::min(std::max(da, -j_lim * p.Ts), j_lim * p.Ts);
+    da = std::min(std::max(da, -j_app * p.Ts), j_rel * p.Ts);
     a_cmd = c.a_prev + da;
     c.a_prev = a_cmd;
 

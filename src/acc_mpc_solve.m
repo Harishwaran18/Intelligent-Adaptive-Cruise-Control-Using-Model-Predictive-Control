@@ -22,11 +22,12 @@ q = [mpc.Fx * x0 + mpc.Fa * a_lead + mpc.Fv * v_ref + mpc.Fp * a_prev;
      mpc.qs];
 
 % ---- constraint bounds (in-place update of the cached buffers)
-jT = mpc.jerk_max * mpc.Ts;
+jTa = mpc.jerk_max     * mpc.Ts;
+jTr = mpc.jerk_release * mpc.Ts;
 l  = mpc.l;  u = mpc.u;
 
-l(N + 1) = a_prev - jT;
-u(N + 1) = a_prev + jT;
+l(N + 1) = a_prev - jTa;
+u(N + 1) = a_prev + jTr;
 
 ug = mpc.GapX * x0 + mpc.GapA * a_lead + mpc.GapC;
 if ~lead_valid
