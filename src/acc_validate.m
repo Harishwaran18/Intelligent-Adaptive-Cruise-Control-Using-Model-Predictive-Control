@@ -50,7 +50,14 @@ for i = 1:numel(names)
         acc_write_csv(res, fullfile(p.report.data_dir, [met.name '.csv']));
     end
     if opts.plots
-        acc_plot_results(res, fullfile(p.report.figure_dir, [met.name '.png']));
+        % Headless machines without a usable font stack cannot render text;
+        % that must not take the numerical validation down with it.
+        try
+            acc_plot_results(res, fullfile(p.report.figure_dir, [met.name '.png']));
+        catch err
+            warning('acc_validate:plot', 'figure for %s skipped: %s', ...
+                    met.name, err.message);
+        end
     end
 end
 

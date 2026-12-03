@@ -8,6 +8,10 @@ addpath(fullfile(here, '..', 'src'));
 addpath(fullfile(here, '..'));
 
 p = acc_params();
+% CI runs headless and the figures are already in the repository.
+if ~isempty(getenv('ACC_NO_PLOTS'))
+    p.report.make_plots = false;
+end
 summary = acc_validate(p);
 
 npass = sum([summary.pass]);

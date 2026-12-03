@@ -22,6 +22,8 @@ jobs:
         run: octave --no-gui --quiet tests/run_all_tests.m
 
       - name: Scenario validation
+        env:
+          ACC_NO_PLOTS: "1"
         run: octave --no-gui --quiet scripts/run_validation.m
 
       - name: Upload results
