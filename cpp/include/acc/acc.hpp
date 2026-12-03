@@ -102,6 +102,11 @@ struct Params {
 
     struct Safety {
         double ttc_warn = 3.0;
+        double ttc_closing_min = 0.5;
+        double follow_enter_margin = 15.0;
+        double follow_leave_margin = 35.0;
+        double resume_vrel = 1.0;
+        double standstill_hold = 0.0;
         double ttc_emergency = 2.0;
         double a_emergency = -6.0;
         double a_req_engage = 1.5;

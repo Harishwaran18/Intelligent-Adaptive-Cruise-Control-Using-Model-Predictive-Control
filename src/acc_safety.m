@@ -9,7 +9,13 @@ function sf = acc_safety(d, vrel, v_ego, a_lead, p)
 %   avoided even if the MPC is saturated or still converging.
 
 closing = v_ego - (v_ego + vrel);      % = -vrel, positive when approaching
-if closing > 1e-3
+
+% TTC is only meaningful for a target that is really being approached. Below
+% the sensor resolution the relative-speed estimate is noise, and a 3 m gap
+% with 0.1 m/s of apparent closing reports a 30 s TTC that can dip under the
+% emergency threshold on an unlucky draw -- a false AEB while parked behind a
+% stationary lead. Require a closing speed the radar can actually resolve.
+if closing > p.safety.ttc_closing_min
     ttc = d / closing;
 else
     ttc = Inf;
@@ -20,7 +26,7 @@ if room < 0.5
     room = 0.5;
 end
 
-if closing > 0.1
+if closing > p.safety.ttc_closing_min
     % required ego acceleration so that the relative speed reaches zero
     % exactly at the minimum gap, allowing for the lead's own acceleration
     a_req = a_lead - (closing * closing) / (2 * room);

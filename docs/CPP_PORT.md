@@ -33,18 +33,23 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build && ctest --test
 
 | Scenario | Steps | Mean per step | Share of the 100 ms period |
 |---|---|---|---|
+| `steady_cruise` | 601 | 0.94 ms | 0.9 % |
 | `follow_constant` | 701 | 0.80 ms | 0.8 % |
-| `lead_emergency_brake` | 501 | 0.83 ms | 0.8 % |
-| `cut_in` | 601 | 0.87 ms | 0.9 % |
-| `stop_and_go` | 801 | 4.87 ms | 4.9 % |
-| `emergency_stop` | 401 | 16.81 ms | 16.8 % |
+| `lead_emergency_brake` | 501 | 0.82 ms | 0.8 % |
+| `cut_in` | 601 | 0.91 ms | 0.9 % |
+| `stop_and_go` | 801 | 0.72 ms | 0.7 % |
+| `emergency_stop` | 301 | 0.98 ms | 1.0 % |
 
-Nominal following costs well under 1 ms, leaving a factor of 100 of headroom
-against the 100 ms control period. The two expensive cases are the ones where
-the QP sits on several constraint boundaries at once — standstill hold, and a
-full-authority stop where the acceleration, jerk and gap rows are all active.
-Even the worst case (`emergency_stop`) finishes in a sixth of the period, and
-`p.qp.max_iter = 2000` puts a deterministic ceiling on the per-sample cost.
+Every scenario is within 1 % of the 100 ms control period. The stop scenarios
+used to dominate at 4.9 ms and 16.8 ms: while parked, the MPC was asked for a
+positive acceleration to close the remaining gap to `d_ref` and then clamped to
+`<= 0`, so it ran to the 2000-iteration cap every sample without affecting the
+output. Standstill hold now bypasses the solver, which removed the worst case
+entirely and is why `stop_and_go` got six times faster as well.
+
+`p.qp.max_iter = 2000` still puts a deterministic ceiling on any single
+sample, so the WCET bound is unchanged even though the measured worst case
+dropped by 17x.
 
 ## Porting notes
 

@@ -38,10 +38,10 @@ real-time evaluation.
 | MPC | Condensed 20-step QP over `[acceleration, gap slack, speed slack]`, acceleration / jerk / time-headway / non-negative-speed constraints, terminal weight from a discrete algebraic Riccati equation |
 | QP solver | Warm-started ADMM with a fixed Cholesky factorisation of `H + rho A'A`, OSQP-style bound projection and over-relaxation |
 | Estimation | 3-state Kalman filter (`gap`, `vrel`, `a_lead`) with transport-delay-compensated measurement model and cut-in re-acquisition |
-| Safety | TTC warning / emergency thresholds, closed-form required-deceleration envelope, output jerk limiter |
-| Supervision | Four-mode state machine with dwell timers and emergency latch |
+| Safety | TTC warning / emergency thresholds with a closing-speed dead-band, closed-form required-deceleration envelope armed below the warning TTC, asymmetric output jerk limiter |
+| Supervision | Four-mode state machine with dwell timers, an emergency latch, CRUISE/FOLLOW hysteresis and a lead-departure resume |
 | Plant | Nonlinear longitudinal dynamics, separate drive and brake actuator paths |
-| Scenarios | 7 traffic scenarios including emergency lead braking, cut-in, stop-and-go and a sensor-noise stress case |
+| Scenarios | 8 traffic scenarios including a stationary-lead AEB, emergency lead braking, cut-in, stop-and-go and a sensor-noise stress case |
 | Simulink | `build/build_acc_model.m` generates a block model whose S-functions call the same library code |
 | C++ | Header-only real-time port with a golden-trajectory parity test |
 | Tests | 6 MATLAB/Octave test groups (QP, MPC, KF, safety, plant, closed loop) and a C++ parity test |
@@ -53,20 +53,42 @@ Produced by `scripts/run_validation.m` on Octave 9.4, sensor noise enabled.
 | scenario | min gap [m] | min TTC [s] | speed RMSE [m/s] | gap error [m] | tail speed std [m/s] | peak jerk [m/s³] | mean QP iters | result |
 |---|---|---|---|---|---|---|---|---|
 | steady_cruise | – | – | 0.39 | 0.00 | 0.02 | 3.00 | 68 | PASS |
-| follow_constant | 41.15 | 16.82 | 0.03 | 1.71 | 0.03 | 3.00 | 58 | PASS |
-| lead_slowdown | 28.15 | 16.95 | 0.03 | 1.29 | 0.03 | 3.83 | 58 | PASS |
-| lead_emergency_brake | 19.62 | 3.67 | 0.07 | 1.21 | 0.05 | 7.86 | 62 | PASS |
-| emergency_stop | 3.25 | 0.83 | 0.00 | 2.02 | 0.00 | 7.32 | 1308 | PASS |
-| cut_in | 10.45 | 2.00 | 0.05 | 1.73 | 0.04 | 7.85 | 63 | PASS |
-| stop_and_go | 7.69 | 5.97 | 0.05 | 1.39 | 0.05 | 5.67 | 384 | PASS |
-| noise_stress | 18.11 | 8.82 | 0.10 | 2.15 | 0.10 | 4.71 | 68 | PASS |
+| follow_constant | 41.15 | 16.81 | 0.03 | 1.71 | 0.03 | 3.00 | 58 | PASS |
+| lead_slowdown | 28.15 | 16.25 | 0.03 | 1.29 | 0.03 | 2.82 | 56 | PASS |
+| lead_emergency_brake | 19.62 | 3.64 | 0.07 | 1.20 | 0.05 | 7.86 | 63 | PASS |
+| emergency_stop | 8.18 | 1.26 | 0.00 | 3.43 | 0.00 | 13.85 | 76 | PASS |
+| cut_in | 12.77 | 2.23 | 0.05 | 1.70 | 0.04 | 7.85 | 63 | PASS |
+| stop_and_go | 6.74 | 3.94 | 0.05 | 1.38 | 0.05 | 7.39 | 63 | PASS |
+| noise_stress | 18.10 | 11.09 | 0.10 | 2.14 | 0.10 | 4.48 | 67 | PASS |
 
-No scenario collides. `emergency_stop` is the worst case: the lead brakes at
-−9 m/s² from 30 m/s, the ego uses its full −8 m/s² authority and stops 3.3 m
-short, with a minimum time-to-collision of 0.83 s. The tail speed standard
-deviation is the settling check — a scenario can have a good RMSE and still be
-hunting, and this column is what caught the limit cycle that the earlier tuning
-produced.
+No scenario collides. `emergency_stop` is a Euro-NCAP-style CCRs case: a
+stationary lead 75 m ahead while the ego runs at 30 m/s. Stopping from 30 m/s
+at the −8 m/s² authority needs 56 m plus the jerk ramp-in, so the TTC does drop
+through the 2 s threshold, the AEB takes over, and the ego stops 8.2 m short
+with a 1.26 s minimum TTC.
+
+Two columns are worth explaining. `tail speed std` is the settling check: a
+scenario can have a good RMSE and still be hunting, and this column is what
+caught the limit cycle an earlier tuning produced. `mean QP iters` counts the
+standstill samples as zero, because the solver is idle while parked.
+
+### Emergency stop
+
+![emergency stop](results/figures/emergency_stop.png)
+
+A stationary lead 75 m ahead at 30 m/s. The envelope arms at a 3 s TTC, the AEB
+holds −8 m/s², and the ego comes to rest 8 m short with a single clean
+deceleration. Once stopped the TTC goes to infinity rather than being computed
+from the noise on a 3 m gap, and the solver is idle.
+
+### Following a braking lead
+
+![lead emergency brake](results/figures/lead_emergency_brake.png)
+
+The lead brakes at −6 m/s² from 25 m/s. The ego tracks it down to 10 m/s and
+holds a 19.6 m gap with a 3.6 s minimum TTC. Note the start: the scenario
+begins at the 1.4 s headway reference, so there is no initial transient to
+confuse the measurement with the response.
 
 ## Quick start
 
@@ -111,10 +133,10 @@ make test           # golden-trajectory parity against the MATLAB output
 python3 ../scripts/compare_ports.py   # all eight scenarios, both ports
 ```
 
-Measured on one x86-64 core: **0.8 ms** mean while following and **16.8 ms**
-in the worst case (a full-authority emergency stop, where the acceleration,
-jerk and gap rows are all active at once) — under 17 % of the 100 ms control
-period in the hardest scenario.
+Measured on one x86-64 core: **0.8 ms** mean while following and **0.98 ms**
+in the worst case — about 1 % of the 100 ms control period. The worst case used
+to be the emergency stop at 16.8 ms, until the standstill hold stopped asking
+the solver for an acceleration it was about to clamp away.
 
 ## Repository layout
 
@@ -151,6 +173,20 @@ Three decisions are worth calling out:
 * **The estimator compensates the radar transport delay in its measurement
   model.** A delayed range sample is `gap - vrel * delay * Ts`; ignoring that
   makes the filter read the delay as lead-vehicle acceleration.
+* **TTC is undefined below a 0.5 m/s closing speed.** Otherwise the relative
+  speed estimate's noise turns a 3 m gap behind a parked car into a TTC that
+  occasionally crosses the emergency threshold — a false AEB while stationary.
+* **CRUISE and FOLLOW are separated by a Schmitt trigger.** Acquiring a target
+  uses a 15 m band beyond the reference gap, releasing it needs 35 m. With one
+  threshold, a vehicle that opened a gap while accelerating back to the set
+  speed dropped out of FOLLOW, accelerated, re-acquired, and repeated.
+* **The deceleration envelope is armed only below the warning TTC.** Its
+  demand scales with `closing² / room`, so at motorway closing speeds it is
+  active from 300 m out; ungated, the ego brakes for every distant object.
+* **Standstill is a brake function, not an MPC decision.** Asking the solver
+  for an acceleration it is about to clamp away left it pinned on the 2000
+  iteration cap every sample of a stop. Holding the brake directly cut the
+  worst-case control step from 16.8 ms to 0.98 ms.
 
 See [docs/MPC_DESIGN.md](docs/MPC_DESIGN.md) for the derivations and
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the signal interfaces.

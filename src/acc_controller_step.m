@@ -68,22 +68,36 @@ alpha_f = p.Ts / (p.mpc.lead_accel_tau + p.Ts);
 c.a_lead_f = c.a_lead_f + alpha_f * (est.a_lead - c.a_lead_f);
 
 % ---------------- 6. MPC
-x0 = [gap_est; est.vrel; meas.v_ego; meas.a_ego];
-[u_mpc, info, mpc_new] = acc_mpc_solve(c.mpc, x0, c.a_lead_f, v_ref, ...
-                                     c.a_prev, est.valid);
-c.mpc = mpc_new;
+% While parked the MPC has nothing useful to say: it would ask for a positive
+% acceleration to close the remaining gap to d_ref and then be clamped to
+% <= 0, which leaves it pinned on the iteration cap every sample without
+% changing the output. Standstill hold is a brake function, so hold the brake
+% directly and leave the solver idle until the lead departs.
+if c.mode == 3
+    u_mpc = 0;
+    info  = struct('iters', 0, 'converged', true);
+else
+    x0 = [gap_est; est.vrel; meas.v_ego; meas.a_ego];
+    [u_mpc, info, c.mpc] = acc_mpc_solve(c.mpc, x0, c.a_lead_f, v_ref, ...
+                                         c.a_prev, est.valid);
+end
 
 % ---------------- 7. safety envelope + mode overrides
 a_cmd = u_mpc;
-if sf.a_req < -p.safety.a_req_engage
-    % the safety envelope is an arbiter, not a follower: it only takes over
-    % once it demands more than the engagement threshold of braking
+envelope_active = false;
+if sf.warn && sf.a_req < -p.safety.a_req_engage
+    % The safety envelope is an arbiter, not a follower: it only takes over
+    % once it demands more than the engagement threshold of braking. It is
+    % also armed only below the warning TTC. Without that gate the envelope is
+    % active from 300 m out at motorway closing speeds, because a_req scales
+    % with closing^2 / room -- the ego would brake for every distant object.
+    envelope_active = sf.a_req < u_mpc;
     a_cmd = min(a_cmd, sf.a_req);
 end
 if c.mode == 2
     a_cmd = min(a_cmd, p.safety.a_emergency);
 elseif c.mode == 3
-    a_cmd = min(a_cmd, 0);
+    a_cmd = p.safety.standstill_hold;
 end
 a_cmd = min(max(a_cmd, p.vehicle.a_min), p.vehicle.a_max);
 
@@ -97,9 +111,20 @@ a_cmd = min(max(a_cmd, p.vehicle.a_min), p.vehicle.a_max);
 % seconds to unwind, and the vehicle keeps slowing after the hazard has gone.
 j_app = p.mpc.jerk_max;
 j_rel = p.mpc.jerk_release;
-if c.mode == 2
+if c.mode == 2 || envelope_active
+    % While a safety intervention is driving the command, the comfort slew
+    % limits do not apply: the brake has to be able to unwind as fast as it was
+    % applied. At the comfort release rate the ego stayed on the brake for a
+    % second after the hazard had cleared and undershot the lead by 4.5 m/s.
     j_app = p.safety.jerk_emergency;
     j_rel = p.safety.jerk_emergency;
+end
+% The fast release belongs to the brake path only. Once the command is on the
+% drive side there is no stored hydraulic pressure to dump, and letting the
+% drive command ramp at 8 m/s^3 makes pull-away from standstill the harshest
+% event in the whole suite.
+if c.a_prev >= 0 && c.mode ~= 2 && ~envelope_active
+    j_rel = p.mpc.jerk_max;
 end
 da = a_cmd - c.a_prev;
 da = min(max(da, -j_app * p.Ts), j_rel * p.Ts);

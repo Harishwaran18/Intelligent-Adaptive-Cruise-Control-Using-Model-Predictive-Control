@@ -197,13 +197,19 @@ inline Safety assess_safety(double d, double vrel, double v_ego, double a_lead,
     Safety sf;
     const double closing = -vrel;
     sf.closing = closing;
-    sf.ttc = (closing > 1e-3) ? d / closing : kInf;
+    // TTC is only defined above the closing speed the radar can resolve.
+    // Below it the estimate is noise, and a 3 m gap at 0.1 m/s of apparent
+    // closing reports a 30 s TTC that can dip under the emergency threshold on
+    // an unlucky draw -- a false AEB while parked.
+    sf.ttc = (closing > p.safety.ttc_closing_min) ? d / closing : kInf;
 
     double room = d - p.acc.gap_floor;
     if (room < 0.5) room = 0.5;
 
-    if (closing > 0.1) sf.a_req = a_lead - (closing * closing) / (2.0 * room);
-    else               sf.a_req = 0.0;
+    if (closing > p.safety.ttc_closing_min)
+        sf.a_req = a_lead - (closing * closing) / (2.0 * room);
+    else
+        sf.a_req = 0.0;
     if (sf.a_req < p.vehicle.a_min) sf.a_req = p.vehicle.a_min;
 
     sf.warn = sf.ttc < p.safety.ttc_warn;
@@ -223,11 +229,19 @@ inline void supervise(SupervisorState& s, const Params& p, bool lead_valid,
                       double d, double vrel, double v_ego, double ttc) {
     s.d_ref = p.acc.standstill_gap + p.acc.headway * v_ego;
 
+    // CRUISE <-> FOLLOW is a Schmitt trigger: acquire on the narrow band,
+    // release on the wide one. A single threshold makes a vehicle that has
+    // opened a gap while accelerating back to the set speed drop out of
+    // FOLLOW, accelerate, re-acquire and repeat.
+    const double follow_band = (s.mode == 1) ? p.safety.follow_leave_margin
+                                             : p.safety.follow_enter_margin;
+
     int target;
     if (!lead_valid)                                     target = 0;
     else if (ttc < p.safety.ttc_emergency)               target = 2;
-    else if (v_ego < p.safety.standstill_speed && d < s.d_ref + 5) target = 3;
-    else if (d < s.d_ref + 15 || vrel < 0)               target = 1;
+    else if (v_ego < p.safety.standstill_speed && d < s.d_ref + 5 &&
+             vrel < p.safety.resume_vrel)                target = 3;
+    else if (d < s.d_ref + follow_band || vrel < 0)      target = 1;
     else                                                 target = 0;
 
     if (target == 2) {
@@ -309,19 +323,39 @@ inline ControlOutput controller_step(Controller& c, const Measurement& m,
     const double alpha_f = p.Ts / (p.mpc.lead_accel_tau + p.Ts);
     c.a_lead_f += alpha_f * (est.a_lead - c.a_lead_f);
 
-    const double x0[4] = {gap_est, est.vrel, m.v_ego, m.a_ego};
+    // While parked the MPC has nothing useful to say: it would ask for a
+    // positive acceleration to close the remaining gap to d_ref and then be
+    // clamped to <= 0, which pins it on the iteration cap every sample without
+    // changing the output. Standstill hold is a brake function.
     QpInfo info;
-    double u_mpc = mpc_solve(c.mpc, x0, c.a_lead_f, v_ref, c.a_prev, est.valid, &info);
+    double u_mpc = 0.0;
+    if (c.sup.mode != 3) {
+        const double x0[4] = {gap_est, est.vrel, m.v_ego, m.a_ego};
+        u_mpc = mpc_solve(c.mpc, x0, c.a_lead_f, v_ref, c.a_prev, est.valid, &info);
+    }
 
     double a_cmd = u_mpc;
-    if (sf.a_req < -p.safety.a_req_engage) a_cmd = std::min(a_cmd, sf.a_req);
+    bool envelope_active = false;
+    // The envelope is armed only below the warning TTC: a_req scales with
+    // closing^2 / room, so without the gate it is active from 300 m out at
+    // motorway closing speeds and the ego brakes for every distant object.
+    if (sf.warn && sf.a_req < -p.safety.a_req_engage) {
+        envelope_active = sf.a_req < u_mpc;
+        a_cmd = std::min(a_cmd, sf.a_req);
+    }
     if (c.sup.mode == 2)      a_cmd = std::min(a_cmd, p.safety.a_emergency);
-    else if (c.sup.mode == 3) a_cmd = std::min(a_cmd, 0.0);
+    else if (c.sup.mode == 3) a_cmd = p.safety.standstill_hold;
     a_cmd = std::min(std::max(a_cmd, p.vehicle.a_min), p.vehicle.a_max);
 
     // Applying and releasing the brake have different limits.
-    double j_app = (c.sup.mode == 2) ? p.safety.jerk_emergency : p.mpc.jerk_max;
-    double j_rel = (c.sup.mode == 2) ? p.safety.jerk_emergency : p.mpc.jerk_release;
+    // While a safety intervention drives the command the comfort slew limits
+    // do not apply: the brake has to unwind as fast as it was applied.
+    const bool safety_driving = (c.sup.mode == 2) || envelope_active;
+    double j_app = safety_driving ? p.safety.jerk_emergency : p.mpc.jerk_max;
+    double j_rel = safety_driving ? p.safety.jerk_emergency : p.mpc.jerk_release;
+    // The fast release belongs to the brake path only: on the drive side there
+    // is no stored pressure to dump.
+    if (c.a_prev >= 0.0 && !safety_driving) j_rel = p.mpc.jerk_max;
     double da = a_cmd - c.a_prev;
     da = std::min(std::max(da, -j_app * p.Ts), j_rel * p.Ts);
     a_cmd = c.a_prev + da;

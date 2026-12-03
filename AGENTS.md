@@ -65,6 +65,22 @@ untested in this environment — do not claim it has been run.
   undershoot in the emergency scenarios.
 * `v_std_tail` in the validation report is the settling check. If it grows,
   the loop is hunting even when `speed_rmse` still looks good.
+* Never compute TTC below `p.safety.ttc_closing_min` (0.5 m/s). The relative
+  speed estimate is noisy, and a 3 m gap behind a parked car otherwise reports
+  a TTC that crosses the emergency threshold — a false AEB at standstill.
+* CRUISE and FOLLOW must stay a Schmitt trigger (`follow_enter_margin` 15 m,
+  `follow_leave_margin` 35 m). A single threshold makes the mode signal, not
+  the controller, oscillate.
+* The deceleration envelope must stay gated on `sf.warn`. `a_req` scales with
+  `closing^2 / room`, so ungated it is active from 300 m out at motorway
+  closing speeds.
+* Do not call the MPC in STANDSTILL. It asks to close the gap to `d_ref`, gets
+  clamped to `<= 0`, and burns the full 2000-iteration budget every sample.
+  Standstill hold is a brake function; skipping the solver is a 17x real-time
+  win on the stop scenarios.
+* Scenario initial gaps must be at or above `standstill_gap + headway*v0`.
+  Starting inside the reference makes the first seconds of the run a gap
+  restoration transient, which pollutes every metric.
 * `results/*.csv` is git-ignored; `results/figures/*.png` is committed because
   the README links to it.
 * Regenerating the golden data changes `cpp/tests/golden/follow_constant.csv`.

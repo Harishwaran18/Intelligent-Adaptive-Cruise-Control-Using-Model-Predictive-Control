@@ -48,12 +48,12 @@ int main(int argc, char** argv) {
         scn.lead_accel = [](double t) { return (t >= 15 && t < 23) ? -1.5 : 0.0; };
     } else if (name == "lead_emergency_brake") {
         scn.duration = 50; scn.v_set = 28; scn.ego_v0 = 25;
-        scn.lead_v0 = 25; scn.lead_gap0 = 32;
+        scn.lead_v0 = 25; scn.lead_gap0 = 45;
         scn.lead_accel = [](double t) { return (t >= 12 && t < 14.5) ? -6.0 : 0.0; };
     } else if (name == "emergency_stop") {
-        scn.duration = 40; scn.v_set = 30; scn.ego_v0 = 30;
-        scn.lead_v0 = 30; scn.lead_gap0 = 30;
-        scn.lead_accel = [](double t) { return (t >= 8 && t < 11.34) ? -9.0 : 0.0; };
+        scn.duration = 30; scn.v_set = 30; scn.ego_v0 = 30;
+        scn.lead_v0 = 0; scn.lead_gap0 = 75;
+        scn.lead_accel = [](double) { return 0.0; };
     } else if (name == "cut_in") {
         scn.duration = 60; scn.v_set = 30; scn.ego_v0 = 30;
         scn.lead_v0 = 20; scn.lead_gap0 = 140; scn.appear_time = 12;

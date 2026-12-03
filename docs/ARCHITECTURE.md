@@ -13,12 +13,25 @@ for k = 1:nt
     4. safety monitor    acc_safety         TTC, required deceleration
     5. supervisor        acc_supervisor     mode, d_ref
     6. reference         (inside 5)         headway law + slew limit -> v_ref
-    7. MPC               acc_mpc_solve      acceleration request
+    7. MPC               acc_mpc_solve      acceleration request (skipped in STANDSTILL)
     8. safety override   (inside 6)         envelope and emergency clamps
     9. output limiter    (inside 6)         jerk limit (asymmetric)
    10. plant             acc_plant_step     integrate to the next sample
 end
 ```
+
+Two of those steps have conditions that are easy to miss:
+
+* The **safety envelope only arbitrates below the warning TTC.** Its demand is
+  `closing^2 / (2 * room)`, which at a 30 m/s closing speed is above the
+  engagement threshold out to 300 m. Ungated, the ego brakes for any distant
+  object.
+* **The MPC is not called in STANDSTILL.** Parked behind a stopped lead the
+  solver asks for a positive acceleration to close the remaining gap to
+  `d_ref`, then the mode clamp forces `a_cmd <= 0`. The answer is discarded
+  every sample while the solver runs to its iteration cap. Standstill hold is a
+  brake function, so it bypasses the MPC entirely and the solver stays idle
+  until the lead departs.
 
 The reference is built before the MPC runs, and it is the piece that carries
 the headway error in normal following:

@@ -87,6 +87,11 @@ p.kf.lost_timeout = 1.0;    % lead considered lost after [s] without echo
 % ---------------------------------------------------------------- safety
 p.safety.ttc_warn       = 3.0;   % TTC warning threshold [s]
 p.safety.ttc_emergency  = 2.0;   % TTC emergency threshold [s]
+p.safety.ttc_closing_min = 0.5;  % below this closing speed TTC is undefined [m/s]
+p.safety.follow_enter_margin = 15.0; % gap band that acquires a target [m]
+p.safety.follow_leave_margin = 35.0; % wider band that releases it [m]
+p.safety.resume_vrel    = 1.0;   % lead departure speed that releases STANDSTILL [m/s]
+p.safety.standstill_hold = 0.0;  % brake-hold demand while parked [m/s^2]
 p.safety.a_emergency    = -6.0;  % AEB deceleration [m/s^2]
 p.safety.a_req_engage   = 1.5;   % envelope engages above this braking demand
 p.safety.jerk_emergency = 20.0;  % jerk allowance while the AEB is active [m/s^3]

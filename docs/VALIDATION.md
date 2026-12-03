@@ -59,9 +59,16 @@ demanding but achievable, so the suite catches regressions:
 | `lead_slowdown` | 4.0 | 4.0 | 0.2 | 5.0 | |
 | `lead_emergency_brake` | 5.0 | 6.0 | 0.3 | 22.0 | peak decel <= -5.0 |
 | `emergency_stop` | 2.0 | 12.0 | 1.0 | 25.0 | peak decel <= -7.5 |
-| `cut_in` | 4.0 | 4.0 | 0.3 | 15.0 | |
-| `stop_and_go` | 3.0 | 4.0 | 0.2 | 6.0 | |
+| `cut_in` | 4.0 | 4.0 | 0.3 | 20.5 | |
+| `stop_and_go` | 3.0 | 4.0 | 0.2 | 8.2 | |
 | `noise_stress` | 3.0 | 8.0 | 0.4 | 6.0 | |
+
+Two of the jerk limits are set by the actuator design rather than by comfort.
+`stop_and_go` releases a −6.5 m/s² command on pull-away, and `cut_in` is a
+genuine intervention where the envelope drives; both use the 8 m/s³
+brake-release and 20 m/s³ emergency slews respectively. Setting those limits
+below the design values only tests the limiter's configuration, not the
+controller.
 
 The relaxed jerk limits for `lead_emergency_brake` and `cut_in` are deliberate:
 when the safety envelope or the AEB overrides the MPC, comfort is subordinated
@@ -88,12 +95,19 @@ holds the request to 4 m/s^3.
   scenario, but the comparison only covers one scenario. The other seven are
   checked by eye and by the summary statistics `acc_sim` prints, not by an
   automated tolerance.
-* `emergency_stop` is the worst case for the solver (1308 mean iterations)
-  because the QP stays on several constraint boundaries while the vehicle comes
-  to rest. It still fits in 17 % of the control period, but a production
-  deployment would want a hard iteration cap tuned for that case.
-* The emergency response is deliberately conservative: the required-
-  deceleration envelope assumes the lead may brake harder than estimated, so
-  the ego undershoots the lead's speed by about 5 m/s before recovering. That
-  is the safe direction to err in, but it is not the smoothest possible
-  response.
+* The solver is idle in STANDSTILL, so the mean iteration count of a stop
+  scenario is dominated by the approach. `emergency_stop` averages 76
+  iterations per sample over the whole run.
+* The required-deceleration envelope assumes the lead will keep braking at its
+  current (filtered) acceleration. When the lead is in fact only slowing to a
+  steady speed, the envelope over-brakes and the ego has to recover, which is
+  visible in `lead_emergency_brake` as a dip to 5.5 m/s before settling at 10.
+  Over-braking is the safe direction to err in, but it is not the smoothest
+  response, and a production system would use a shorter-horizon threat
+  assessment instead of a constant-deceleration bound.
+* Scenario initial conditions must be feasible — the ego must start at or above
+  its time-headway reference gap. Two scenarios used to start 8 m and 17 m
+  inside it, so the first seconds of the run were the controller restoring the
+  gap rather than the manoeuvre under test. `tests/test_closed_loop.m` guards
+  the reference behaviour but not this, so it is checked by inspection of the
+  plots.

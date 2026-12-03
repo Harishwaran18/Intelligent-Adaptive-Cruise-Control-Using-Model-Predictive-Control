@@ -29,6 +29,40 @@ acc_check(mean(res.lead_valid(sel)) > 0.95, 'cut-in target tracked');
 % ---- 5. mode supervision: a must-stop event enters EMERGENCY mode
 res = acc_simulate(acc_scenarios('emergency_stop'), p);
 acc_check(any(res.mode == 2), 'EMERGENCY mode entered');
-acc_check(min(res.gap) > 0, 'stopped short of a full-braking lead (%.2f m)', ...
+acc_check(min(res.gap) > 0, 'stopped short of a stationary lead (%.2f m)', ...
           min(res.gap));
+
+% ---- 6. standstill hold: the solver is idle and the command is a steady
+%         brake hold. The MPC used to be asked for a positive acceleration
+%         and then clamped, which pinned it on the iteration cap for every
+%         sample of the stop.
+res = acc_simulate(acc_scenarios('emergency_stop'), p);
+parked = res.mode == 3;
+acc_check(any(parked), 'STANDSTILL mode reached');
+acc_check(max(res.iters(parked)) == 0, 'MPC idle while parked (max %d iters)', ...
+          max(res.iters(parked)));
+% skip the 1 s it takes the jerk limiter to unwind into the hold
+settled = false(size(parked));
+first = find(parked, 1);
+settled(first + 10:end) = parked(first + 10:end);
+acc_check(max(abs(res.a_cmd(settled))) < 1e-9, 'brake hold is steady while parked');
+acc_check(all(isinf(res.ttc(settled))), 'no TTC reported once parked');
+
+% ---- 7. the CRUISE <-> FOLLOW boundary is a Schmitt trigger. Once following,
+%         opening the gap past the acquisition band must not release the
+%         target until the wider band is exceeded.
+% the dwell argument is pre-charged so the switch is allowed on this sample
+[~, s1] = acc_supervisor(1, p.safety.mode_dwell, p, true, ...
+                         p.acc.standstill_gap + p.acc.headway*25 + 25, 0, 25, Inf);
+acc_check(s1.mode == 1, 'still FOLLOW inside the release band (mode %d)', s1.mode);
+[~, s2] = acc_supervisor(1, p.safety.mode_dwell, p, true, ...
+                         p.acc.standstill_gap + p.acc.headway*25 + 45, 0, 25, Inf);
+acc_check(s2.mode == 0, 'CRUISE beyond the release band (mode %d)', s2.mode);
+[~, s3] = acc_supervisor(0, p.safety.mode_dwell, p, true, ...
+                         p.acc.standstill_gap + p.acc.headway*25 + 25, 0, 25, Inf);
+acc_check(s3.mode == 0, 'acquisition still uses the narrow band (mode %d)', s3.mode);
+
+% ---- 8. a departing lead releases STANDSTILL
+[~, s4] = acc_supervisor(3, p.safety.mode_dwell, p, true, 5.0, 2.0, 0.0, Inf);
+acc_check(s4.mode == 1, 'lead departure resumes FOLLOW (mode %d)', s4.mode);
 end
