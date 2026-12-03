@@ -99,12 +99,16 @@ holds the request to 4 m/s^3.
   scenario is dominated by the approach. `emergency_stop` averages 76
   iterations per sample over the whole run.
 * The required-deceleration envelope assumes the lead will keep braking at its
-  current (filtered) acceleration. When the lead is in fact only slowing to a
-  steady speed, the envelope over-brakes and the ego has to recover, which is
-  visible in `lead_emergency_brake` as a dip to 5.5 m/s before settling at 10.
-  Over-braking is the safe direction to err in, but it is not the smoothest
-  response, and a production system would use a shorter-horizon threat
-  assessment instead of a constant-deceleration bound.
+  current (filtered) acceleration. When the lead is only slowing to a steady
+  speed, that bound over-brakes. Limiting nominal following to −3.5 m/s² cut
+  the resulting undershoot from 4.8 m/s to 1.75 m/s, but a residual dip is
+  still visible in `lead_emergency_brake`. A production system would use a
+  shorter-horizon threat assessment instead of a constant-deceleration bound.
+* The comfort/emergency authority split is a per-sample decision made from the
+  TTC. Around the 3 s warning threshold the command steps between the comfort
+  and emergency bounds, which shows up as the 11 m/s³ peak jerk in
+  `lead_emergency_brake`. The rate limiter bounds it, but a hysteresis on the
+  authority switch would remove it entirely.
 * Scenario initial conditions must be feasible — the ego must start at or above
   its time-headway reference gap. Two scenarios used to start 8 m and 17 m
   inside it, so the first seconds of the run were the controller restoring the

@@ -77,9 +77,18 @@ if c.mode == 3
     u_mpc = 0;
     info  = struct('iters', 0, 'converged', true);
 else
+    % Nominal following is limited to comfort braking. The full -8 m/s^2 is
+    % only offered once the TTC is inside the warning band, so a routine
+    % deceleration does not saturate the solver and overshoot the lead's
+    % speed. Without the split, arriving 7 m/s faster than the lead drove the
+    % command to -8 for 1.2 s and the ego undershot to 5 m/s.
+    a_lo = p.mpc.a_comfort_min;
+    if sf.warn || sf.critical
+        a_lo = p.vehicle.a_min;
+    end
     x0 = [gap_est; est.vrel; meas.v_ego; meas.a_ego];
     [u_mpc, info, c.mpc] = acc_mpc_solve(c.mpc, x0, c.a_lead_f, v_ref, ...
-                                         c.a_prev, est.valid);
+                                         c.a_prev, est.valid, a_lo);
 end
 
 % ---------------- 7. safety envelope + mode overrides
@@ -112,10 +121,6 @@ a_cmd = min(max(a_cmd, p.vehicle.a_min), p.vehicle.a_max);
 j_app = p.mpc.jerk_max;
 j_rel = p.mpc.jerk_release;
 if c.mode == 2 || envelope_active
-    % While a safety intervention is driving the command, the comfort slew
-    % limits do not apply: the brake has to be able to unwind as fast as it was
-    % applied. At the comfort release rate the ego stayed on the brake for a
-    % second after the hazard had cleared and undershot the lead by 4.5 m/s.
     j_app = p.safety.jerk_emergency;
     j_rel = p.safety.jerk_emergency;
 end

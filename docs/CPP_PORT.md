@@ -33,14 +33,22 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build && ctest --test
 
 | Scenario | Steps | Mean per step | Share of the 100 ms period |
 |---|---|---|---|
-| `steady_cruise` | 601 | 0.94 ms | 0.9 % |
+| `steady_cruise` | 601 | 0.95 ms | 1.0 % |
 | `follow_constant` | 701 | 0.80 ms | 0.8 % |
-| `lead_emergency_brake` | 501 | 0.82 ms | 0.8 % |
-| `cut_in` | 601 | 0.91 ms | 0.9 % |
-| `stop_and_go` | 801 | 0.72 ms | 0.7 % |
-| `emergency_stop` | 301 | 0.98 ms | 1.0 % |
+| `lead_slowdown` | 701 | 0.78 ms | 0.8 % |
+| `lead_emergency_brake` | 501 | 1.61 ms | 1.6 % |
+| `cut_in` | 601 | 1.21 ms | 1.2 % |
+| `stop_and_go` | 801 | 0.75 ms | 0.7 % |
+| `emergency_stop` | 301 | 0.99 ms | 1.0 % |
+| `noise_stress` | 701 | 0.92 ms | 0.9 % |
 
-Every scenario is within 1 % of the 100 ms control period. The stop scenarios
+The worst case is now `lead_emergency_brake` rather than the stop scenarios:
+the comfort deceleration bound stays active for most of the manoeuvre, which
+is a binding inequality the ADMM has to resolve, so the iteration count roughly
+doubles (115 against 63) even though the command is gentler. It is still 1.6 %
+of the period.
+
+Every scenario is within 2 % of the 100 ms control period. The stop scenarios
 used to dominate at 4.9 ms and 16.8 ms: while parked, the MPC was asked for a
 positive acceleration to close the remaining gap to `d_ref` and then clamped to
 `<= 0`, so it ran to the 2000-iteration cap every sample without affecting the

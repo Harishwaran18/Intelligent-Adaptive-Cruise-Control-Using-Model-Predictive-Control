@@ -16,6 +16,7 @@ codegen/
 build/*.slx
 build/*.mdl
 results/*.csv
+!results/validation_summary.csv
 !results/figures/.gitkeep
 !results/.gitkeep
 

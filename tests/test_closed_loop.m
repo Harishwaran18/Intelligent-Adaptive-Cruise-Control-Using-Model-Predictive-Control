@@ -62,7 +62,29 @@ acc_check(s2.mode == 0, 'CRUISE beyond the release band (mode %d)', s2.mode);
                          p.acc.standstill_gap + p.acc.headway*25 + 25, 0, 25, Inf);
 acc_check(s3.mode == 0, 'acquisition still uses the narrow band (mode %d)', s3.mode);
 
-% ---- 8. a departing lead releases STANDSTILL
+% ---- 8. every scenario starts in a feasible state: the ego may not begin
+%         inside its time-headway reference, or the first seconds of the run
+%         are a gap-restoration transient rather than the manoeuvre under test.
+all = acc_scenarios();
+for i = 1:numel(all)
+    scn = all{i};
+    if ~scn.lead_exists, continue; end
+    d_ref0 = p.acc.standstill_gap + p.acc.headway * scn.ego_v0;
+    acc_check(scn.lead_gap0 >= d_ref0 - 1e-9, ...
+              '%s starts at or above the reference gap (%.1f >= %.1f)', ...
+              scn.name, scn.lead_gap0, d_ref0);
+end
+
+% ---- 9. nominal following uses comfort braking, not the emergency
+%         authority. The full -8 m/s^2 is reserved for a TTC inside the
+%         warning band; using it for a routine deceleration saturated the
+%         solver and overshot the lead's speed by 4.8 m/s.
+res = acc_simulate(acc_scenarios('follow_constant'), p);
+acc_check(min(res.a_cmd) >= p.mpc.a_comfort_min - 1e-9, ...
+          'comfort limit respected while following (%.2f >= %.2f)', ...
+          min(res.a_cmd), p.mpc.a_comfort_min);
+
+% ---- 10. a departing lead releases STANDSTILL
 [~, s4] = acc_supervisor(3, p.safety.mode_dwell, p, true, 5.0, 2.0, 0.0, Inf);
 acc_check(s4.mode == 1, 'lead departure resumes FOLLOW (mode %d)', s4.mode);
 end

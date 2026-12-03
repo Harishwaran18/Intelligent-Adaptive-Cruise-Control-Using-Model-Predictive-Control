@@ -1,0 +1,9 @@
+scenario,min_gap_m,min_ttc_s,speed_rmse_mps,max_gap_error_m,tail_speed_std_mps,max_jerk_mps3,mean_qp_iters,result
+steady_cruise,Inf,Inf,0.394,0.000,0.016,3.000,68,PASS
+follow_constant,41.151,16.807,0.028,1.707,0.027,3.000,58,PASS
+lead_slowdown,28.147,16.248,0.028,1.291,0.027,2.822,56,PASS
+lead_emergency_brake,19.576,2.700,0.048,1.018,0.043,11.173,115,PASS
+emergency_stop,8.177,1.263,0.000,3.427,0.000,13.850,76,PASS
+cut_in,12.664,2.234,0.037,1.678,0.036,6.819,86,PASS
+stop_and_go,6.710,3.668,0.050,1.382,0.048,5.793,60,PASS
+noise_stress,18.104,11.073,0.096,2.135,0.096,4.340,67,PASS

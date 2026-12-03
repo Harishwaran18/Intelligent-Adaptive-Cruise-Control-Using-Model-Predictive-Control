@@ -55,6 +55,9 @@ p.mpc.gap_far_q      = 0.20;   % quadratic penalty when too far (headway pull)
 p.mpc.slack_reg      = 1e-4;   % regularisation so the QP Hessian is PD
 p.mpc.jerk_max       = 4.0;    % constraint on |du/dt| [m/s^3]
 p.mpc.jerk_release   = 8.0;    % faster release than application [m/s^3]
+p.mpc.a_comfort_min  = -3.5;   % deceleration authority in nominal following
+                               % [m/s^2]; the full a_min is reserved for a
+                               % genuine threat (TTC below the warning band)
 p.mpc.lead_accel_tau = 0.40;   % low-pass on the lead-acceleration preview [s]
 
 % ---------------------------------------------------------------- QP solver

@@ -68,6 +68,7 @@ struct Params {
         double slack_reg = 1e-4;
         double jerk_max = 4.0;           // brake application limit
         double jerk_release = 8.0;       // brake release limit
+        double a_comfort_min = -3.5;     // following authority; a_min is for a threat
         double lead_accel_tau = 0.40;
     } mpc;
 
@@ -464,8 +465,10 @@ inline Mpc mpc_setup(const Params& p) {
 }
 
 inline double mpc_solve(Mpc& mpc, const double x0[4], double a_lead, double v_ref,
-                        double a_prev, bool lead_valid, QpInfo* info = nullptr) {
+                        double a_prev, bool lead_valid, QpInfo* info = nullptr,
+                        double a_lo = 0.0) {
     const int N = mpc.N;
+    if (a_lo == 0.0) a_lo = mpc.a_min;
 
     std::vector<double> q(mpc.n, 0.0);
     for (int i = 0; i < N; ++i) {
@@ -480,6 +483,7 @@ inline double mpc_solve(Mpc& mpc, const double x0[4], double a_lead, double v_re
     const double jTa = mpc.jerk_max * mpc.Ts;
     const double jTr = mpc.jerk_release * mpc.Ts;
     std::vector<double> l = mpc.l, u = mpc.u;
+    for (int i = 0; i < N; ++i) l[i] = a_lo;
     l[N] = a_prev - jTa;
     u[N] = a_prev + jTr;
 
@@ -499,7 +503,7 @@ inline double mpc_solve(Mpc& mpc, const double x0[4], double a_lead, double v_re
     std::vector<double> z = qp_solve(mpc.qp, q, l, u, mpc.x, mpc.y, info);
     double u0 = z.empty() ? 0.0 : z[0];
     if (!std::isfinite(u0)) u0 = 0.0;
-    return std::min(std::max(u0, mpc.a_min), mpc.a_max);
+    return std::min(std::max(u0, a_lo), mpc.a_max);
 }
 
 }  // namespace acc

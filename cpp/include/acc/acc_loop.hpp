@@ -331,7 +331,12 @@ inline ControlOutput controller_step(Controller& c, const Measurement& m,
     double u_mpc = 0.0;
     if (c.sup.mode != 3) {
         const double x0[4] = {gap_est, est.vrel, m.v_ego, m.a_ego};
-        u_mpc = mpc_solve(c.mpc, x0, c.a_lead_f, v_ref, c.a_prev, est.valid, &info);
+        // Nominal following is limited to comfort braking; the full authority
+        // is offered once the TTC is inside the warning band.
+        const double a_lo = (sf.warn || sf.critical) ? p.vehicle.a_min
+                                                     : p.mpc.a_comfort_min;
+        u_mpc = mpc_solve(c.mpc, x0, c.a_lead_f, v_ref, c.a_prev, est.valid,
+                          &info, a_lo);
     }
 
     double a_cmd = u_mpc;

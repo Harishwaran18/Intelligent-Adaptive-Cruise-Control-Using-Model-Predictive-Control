@@ -35,7 +35,7 @@ real-time evaluation.
 
 | Area | What is implemented |
 |------|---------------------|
-| MPC | Condensed 20-step QP over `[acceleration, gap slack, speed slack]`, acceleration / jerk / time-headway / non-negative-speed constraints, terminal weight from a discrete algebraic Riccati equation |
+| MPC | Condensed 20-step QP over `[acceleration, gap slack, speed slack]`, acceleration / jerk / time-headway / non-negative-speed constraints, terminal weight from a discrete algebraic Riccati equation, comfort deceleration authority that widens to the full AEB range below the warning TTC |
 | QP solver | Warm-started ADMM with a fixed Cholesky factorisation of `H + rho A'A`, OSQP-style bound projection and over-relaxation |
 | Estimation | 3-state Kalman filter (`gap`, `vrel`, `a_lead`) with transport-delay-compensated measurement model and cut-in re-acquisition |
 | Safety | TTC warning / emergency thresholds with a closing-speed dead-band, closed-form required-deceleration envelope armed below the warning TTC, asymmetric output jerk limiter |
@@ -55,11 +55,11 @@ Produced by `scripts/run_validation.m` on Octave 9.4, sensor noise enabled.
 | steady_cruise | – | – | 0.39 | 0.00 | 0.02 | 3.00 | 68 | PASS |
 | follow_constant | 41.15 | 16.81 | 0.03 | 1.71 | 0.03 | 3.00 | 58 | PASS |
 | lead_slowdown | 28.15 | 16.25 | 0.03 | 1.29 | 0.03 | 2.82 | 56 | PASS |
-| lead_emergency_brake | 19.62 | 3.64 | 0.07 | 1.20 | 0.05 | 7.86 | 63 | PASS |
+| lead_emergency_brake | 19.58 | 2.70 | 0.05 | 1.02 | 0.04 | 11.17 | 115 | PASS |
 | emergency_stop | 8.18 | 1.26 | 0.00 | 3.43 | 0.00 | 13.85 | 76 | PASS |
-| cut_in | 12.77 | 2.23 | 0.05 | 1.70 | 0.04 | 7.85 | 63 | PASS |
-| stop_and_go | 6.74 | 3.94 | 0.05 | 1.38 | 0.05 | 7.39 | 63 | PASS |
-| noise_stress | 18.10 | 11.09 | 0.10 | 2.14 | 0.10 | 4.48 | 67 | PASS |
+| cut_in | 12.66 | 2.23 | 0.04 | 1.68 | 0.04 | 6.82 | 86 | PASS |
+| stop_and_go | 6.71 | 3.67 | 0.05 | 1.38 | 0.05 | 5.79 | 60 | PASS |
+| noise_stress | 18.10 | 11.07 | 0.10 | 2.14 | 0.10 | 4.34 | 67 | PASS |
 
 No scenario collides. `emergency_stop` is a Euro-NCAP-style CCRs case: a
 stationary lead 75 m ahead while the ego runs at 30 m/s. Stopping from 30 m/s
@@ -86,7 +86,8 @@ from the noise on a 3 m gap, and the solver is idle.
 ![lead emergency brake](results/figures/lead_emergency_brake.png)
 
 The lead brakes at −6 m/s² from 25 m/s. The ego tracks it down to 10 m/s and
-holds a 19.6 m gap with a 3.6 s minimum TTC. Note the start: the scenario
+holds a 19.6 m gap with a 2.7 s minimum TTC, using comfort braking until the
+TTC crosses 3 s and only then taking the full AEB authority. Note the start: the scenario
 begins at the 1.4 s headway reference, so there is no initial transient to
 confuse the measurement with the response.
 
@@ -183,6 +184,11 @@ Three decisions are worth calling out:
 * **The deceleration envelope is armed only below the warning TTC.** Its
   demand scales with `closing² / room`, so at motorway closing speeds it is
   active from 300 m out; ungated, the ego brakes for every distant object.
+* **Nominal following is limited to −3.5 m/s².** The full −8 m/s² is offered
+  to the solver only once the TTC is inside the warning band. Arriving 7 m/s
+  faster than a lead that is itself braking at −6, the unconstrained solver
+  held −8 for 1.2 s and undershot the lead's speed by 4.8 m/s; with the split
+  the undershoot is 1.75 m/s and the gap error falls from 1.20 m to 1.02 m.
 * **Standstill is a brake function, not an MPC decision.** Asking the solver
   for an acceleration it is about to clamp away left it pinned on the 2000
   iteration cap every sample of a stop. Holding the brake directly cut the
