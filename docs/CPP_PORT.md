@@ -84,6 +84,27 @@ mode sequence identical
 The test asserts `1e-6` on each signal — loose enough to survive a different
 `libm`, tight enough to catch any algorithmic drift.
 
+`scripts/compare_ports.py` repeats the comparison for every scenario rather
+than just the golden one, and is the check to run after touching the control
+law:
+
+```
+scenario                  max|dv|  max|da_cmd|   max|dgap| mode diff
+steady_cruise            4.92e-09     4.48e-10    0.00e+00         0
+follow_constant          4.98e-09     4.96e-10    5.01e-09         0
+lead_slowdown            4.99e-09     4.88e-10    5.00e-09         0
+lead_emergency_brake     5.05e-09     5.17e-10    5.13e-09         0
+emergency_stop           5.02e-09     5.28e-10    4.99e-09         0
+cut_in                   5.31e-09     7.91e-10    4.92e-08         0
+stop_and_go              4.99e-09     5.04e-10    5.05e-09         0
+noise_stress             2.22e+00     4.70e+00    6.76e+00        20
+```
+
+`noise_stress` is excluded from the pass condition: it forces sensor noise on
+inside both implementations, and the two draw from independent random streams,
+so sample-by-sample equality is not meaningful there. It is listed so a change
+in the spread is still visible.
+
 This was not always the case. An earlier cost had a large *linear* gap penalty,
 which makes the optimum sit on a non-differentiable kink; a finite-budget ADMM
 then hops between the two sides and the two ports diverged at the 1e-1 level.

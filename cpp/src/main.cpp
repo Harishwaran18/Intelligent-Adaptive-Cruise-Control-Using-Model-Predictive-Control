@@ -23,11 +23,16 @@ int main(int argc, char** argv) {
     int argi = 1;
     if (argi < argc && argv[argi][0] != '-') name = argv[argi++];
     if (argi < argc && argv[argi][0] != '-') outfile = argv[argi++];
-    for (; argi < argc; ++argi)
+    int fixed_iters = 0;
+    for (; argi < argc; ++argi) {
         if (std::strcmp(argv[argi], "--no-noise") == 0) noise = false;
+        else if (std::strcmp(argv[argi], "--fixed-iters") == 0 && argi + 1 < argc)
+            fixed_iters = std::atoi(argv[++argi]);
+    }
 
     acc::Params p;
     p.sensor.enable_noise = noise;
+    p.qp.fixed_iters = fixed_iters;
 
     acc::Scenario scn;
     scn.name = name;

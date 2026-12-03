@@ -108,11 +108,13 @@ cd cpp
 make                # or: cmake -B build && cmake --build build
 make test           # golden-trajectory parity against the MATLAB output
 ./acc_sim lead_emergency_brake out.csv
+python3 ../scripts/compare_ports.py   # all eight scenarios, both ports
 ```
 
-Measured on one x86-64 core: **1.3 ms** mean and **7.9 ms** worst-case per
-100 ms control period, i.e. under 8 % of the real-time budget for the
-hardest scenario (stop-and-go, where the QP runs the longest).
+Measured on one x86-64 core: **0.8 ms** mean while following and **16.8 ms**
+in the worst case (a full-authority emergency stop, where the acceleration,
+jerk and gap rows are all active at once) — under 17 % of the 100 ms control
+period in the hardest scenario.
 
 ## Repository layout
 
@@ -122,7 +124,7 @@ sim/          Level-2 S-function wrappers used by the Simulink model
 build/        Simulink model generator and Simulink validation entry point
 cpp/          Header-only real-time port, CLI, golden parity test
 tests/        MATLAB/Octave test suite
-scripts/      Entry points: run_validation.m, make_golden.m
+scripts/      Entry points: run_validation.m, make_golden.m, compare_ports.py
 docs/         Architecture, control design, validation and porting notes
 results/      Generated CSV logs and figures
 ```
