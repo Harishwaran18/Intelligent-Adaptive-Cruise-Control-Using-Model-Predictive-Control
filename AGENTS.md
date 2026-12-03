@@ -23,7 +23,8 @@ results/   Generated CSV logs and figures (figures are committed).
 
 ```bash
 octave --no-gui tests/run_all_tests.m       # unit + integration tests
-octave --no-gui scripts/run_validation.m    # 7 scenarios, writes results/
+octave --no-gui scripts/run_validation.m    # 8 scenarios, writes results/
+python3 scripts/check_model_spec.py         # static check of the Simulink wiring
 octave --no-gui scripts/make_golden.m       # regenerate C++ parity data
 cd cpp && make && make test                 # C++ build + parity test
 cmake -S cpp -B build && cmake --build build && ctest --test-dir build
@@ -31,7 +32,11 @@ cmake -S cpp -B build && cmake --build build && ctest --test-dir build
 
 Octave is available at `/usr/bin/octave` with `octave-control` and
 `gnuplot-nox` installed. Simulink is not available here, so `build/` is
-untested in this environment — do not claim it has been run.
+untested in this environment — do not claim it has been run. What *is*
+checked is the wiring: `scripts/check_model_spec.py` parses the builder and
+rejects a diagram with an undefined block, an unwired Mux/Demux/Sum/logic
+port, or a dangling signal. It runs in CI. It cannot tell you whether the
+model compiles, only that its graph is complete.
 
 ## Conventions
 
@@ -65,6 +70,12 @@ untested in this environment — do not claim it has been run.
   undershoot in the emergency scenarios.
 * `v_std_tail` in the validation report is the settling check. If it grows,
   the loop is hunting even when `speed_rmse` still looks good.
+* Nominal following is bounded by `p.mpc.a_comfort_min` (-3.5 m/s^2); the
+  full `p.vehicle.a_min` is passed to `acc_mpc_solve` only when the TTC is
+  inside the warning band. That bound is a solve-time argument, not a constant
+  in the prebuilt matrices, so changing it does not invalidate the Hessian
+  factorisation. Removing the split makes the solver sit at -8 m/s^2 for a
+  routine deceleration and overshoot the lead's speed by 4.8 m/s.
 * Never compute TTC below `p.safety.ttc_closing_min` (0.5 m/s). The relative
   speed estimate is noisy, and a 3 m gap behind a parked car otherwise reports
   a TTC that crosses the emergency threshold — a false AEB at standstill.
